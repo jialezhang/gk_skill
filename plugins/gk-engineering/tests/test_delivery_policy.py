@@ -632,6 +632,16 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
         self.assertIn("Never delete, revert, reset, or check out over new or uncommitted code", text)
         self.assertIn("leave it unstaged and report it", text)
 
+    def test_commit_workflow_splits_independent_themes(self) -> None:
+        text = (SKILL_ROOT / "commit-push-lore" / "SKILL.md").read_text(encoding="utf-8")
+        for required in (
+            "one commit per coherent theme",
+            "Do not combine independent themes into one commit",
+            "git add -p -- <path>",
+            "Push once after all planned commits",
+        ):
+            self.assertIn(required, text)
+
     def test_merge_workflows_preserve_new_behavior_from_every_parent(self) -> None:
         primary = (SKILL_ROOT / "merge-push-primary" / "SKILL.md").read_text(encoding="utf-8")
         for required in (
