@@ -27,13 +27,13 @@ verify stage
 publish-verified needs [quality, test-1, test-2, test-3, test-4, test-media, build-release]
                          │
                          ▼
-deploy needs [publish-verified]
+Workbench CLI（profile video2）upload / exec
         │
         ▼
-VMDeploy → video2-production / video2prod → ecs-user runtime verification
+ecs-user 发布与独立 runtime verification
 ```
 
-不要在七个验证 Job 之间建立串行依赖。仅 `publish-verified` 汇合所有结果，`deploy_job` 再依赖可信制品晋级。部署必须使用 `component: VMDeploy`、`machineGroup: video2prod` 和 `executeUser: ecs-user`；完整 Job 见 [VMDeploy Job 契约](vmdeploy-job.md)。
+不要在七个验证 Job 之间建立串行依赖。publish-verified 汇合全部结果；本地协调器确认晋级成功后才通过 Workbench CLI 发布。移除或禁用旧 deploy_job，防止 VMDeploy 与 Workbench 双重发布。
 
 若当前公共集群最大并发为 3，保留七个 Job；平台会先运行三个并在空闲后补位。这样仍比一个串行 Job 更快，也保持每个门禁可独立观察和重跑。
 
@@ -66,6 +66,8 @@ npm ci
 ## 3. 各 Job 命令
 
 ### quality
+
+先完成[完整审计预检及分层超时配置](yunxiao-readiness.md#6-审计网络超时与恢复预算)。下面仅表示必须保留的门禁语义；实际命令显式固定审计源、npm版本和超时，使用与预检一致的命令片段。安装源可与审计源不同。
 
 ```bash
 set -Eeuo pipefail
@@ -170,7 +172,7 @@ test -f "$staging/dist/app/index.html"
 
 不要在 `set -o pipefail` 下使用 `tar -tzf ... | grep -q`；`grep` 提前退出可能让 `tar` 因 SIGPIPE 返回失败。先完整生成清单再检查。
 
-晋级记录至少绑定：`RUN_ID`、`TARGET_SHA`、artifact 名称、SHA-256、七个 Job 的 success 状态。只有该记录存在时，部署步骤才能取得制品。当前 `ArtifactUpload` 的部署引用固定为 `$[stages.verify_stage.build_release_job.upload_pending.artifacts.video2-${TARGET_SHA}]`；云效编辑器必须校验通过，不能改用不存在的平台默认输出键。
+晋级记录至少绑定：`RUN_ID`、`TARGET_SHA`、artifact 名称、SHA-256、七个 Job 的 success 状态。只有该记录存在时，部署步骤才能取得制品。本地下载必须精确绑定该 run 的 Packages 名称、版本和晋级 checksum，不能用 latest 或其他 run 的构建结果。
 
 若 Packages 下载结果是包含 Release tar 与 checksum 的外层包装包，先解开包装包再执行上述校验；不要对包装包本身读取 `.video2-build-commit`。
 
@@ -184,4 +186,4 @@ test -f "$staging/dist/app/index.html"
 - Job 排队时间不应记为构建核分，但必须计入整体发布墙钟时间。
 - 初始超时建议：quality 15 分钟、普通 shard 各 30 分钟、media 20 分钟、build 15 分钟、publish 5 分钟。根据连续成功运行的 P95 调整，不要统一放大到 90 分钟。
 - 单个测试分片的孤立时序断言只有在同一 SHA、同一命令已有成功 run，且失败日志显示其余测试通过时，才允许一次原命令复核。不得通过增加 sleep、修改预期或 `continueOnFail` 把波动隐藏掉；复核再次失败就停止并按代码问题处理。
-- 同一基础设施原因连续失败三次时停止剩余矩阵，诊断公共故障；不要继续消耗核分制造重复证据。
+- 同一共享基础设施原因连续失败三次时停止受影响的剩余矩阵，诊断公共故障。孤立审计超时按预检参考的分层预算处理，保留仍健康的独立 Job；不要把请求重试次数当作整轮矩阵次数，也不要用重跑矩阵代替诊断。

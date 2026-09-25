@@ -1,6 +1,6 @@
 ---
 name: yunzhuan-deploy-aliyun
-description: 通过云效 Flow 公共构建集群的并行质量门禁，将 Video2 的不可变 Git SHA 安全部署到阿里云 ECS，并验证 PM2 在线进程的真实运行目录。用于用户明确要求“云转部署阿里云”、使用云效替代或绕过 GitHub Actions 发布、优化云效串行测试、排查 Codeup/Packages/公共执行器环境问题，或确认阿里云正在运行指定 Video2 版本时。
+description: 通过云效 Flow 公共构建集群的并行质量门禁，通过 Workbench CLI 的 video2 profile 将 Video2 的不可变 Git SHA 安全部署到阿里云 ECS，并验证 PM2 在线进程的真实运行目录。用于用户明确要求“云转部署阿里云”、使用云效替代或绕过 GitHub Actions 发布、优化云效串行测试、排查 Codeup/Packages/公共执行器环境问题，或确认阿里云正在运行指定 Video2 版本时。
 ---
 
 # 云转部署阿里云
@@ -11,9 +11,10 @@ description: 通过云效 Flow 公共构建集群的并行质量门禁，将 Vid
 
 - Video2 根目录：`/Users/gkjiale/aigc/video2`
 - GitHub 仓库：`git@github.com:jialezhang/video2.git`
+- Codeup SSH 推送地址：`jingzhun@jingzhun-cn-hangzhou.devops.aliyuncs.com:codeup/video2.git`（用户名为 jingzhun）。
 - Codeup 镜像：`https://jingzhun-cn-hangzhou.devops.aliyuncs.com/codeup/video2.git`
-- 云效流水线：固定复用 Flow `1441793`，显示名可随候选 SHA 更新为 `video2-ci-<TARGET_SHA_SHORT>`；不得新建或复用缺少下述 `VMDeploy` Job 的旧流水线。
-- 云效主机组：`video2-production`；`machineGroup` UUID 为 `video2prod`，控制台数字 ID 为 `26793`，唯一机器为 `i-bp11prwf96sm8jc0agfu`。
+- 云效流水线：固定复用 Flow `1441793`，显示名可随候选 SHA 更新为 `video2-ci-<TARGET_SHA_SHORT>`；保留七路门禁和 publish-verified，正式运行前移除或禁用会自动发布的旧 VMDeploy Job，避免重复发布。
+- Workbench CLI：固定 `--profile video2 --region cn-hangzhou --instance-id i-bp11prwf96sm8jc0agfu --user-name ecs-user --output json`；不得依赖当前默认 profile 或默认 root 用户。旧主机组 video2-production/video2prod 仅为历史部署配置，不是本通道的依赖。
 - ECS 根目录：`/opt/video2`
 - ECS 服务用户：`ecs-user`；必须复用 `/home/ecs-user/.pm2`，不得以 `root` 启动 Video2 PM2 应用。
 - 公网入口：`https://47.98.184.79/`
@@ -26,14 +27,16 @@ description: 通过云效 Flow 公共构建集群的并行质量门禁，将 Vid
 
 完整读取 [云效环境预检](references/yunxiao-readiness.md)。启动七路矩阵前先完成以下检查：
 
-1. 核对公共执行器与 ECS 的精确出口 IP 分属独立白名单组，组均已启用，应用范围仅包含“代码管理”和“制品仓库”；不要选择全部应用，也不要假设上一次 IP 永久不变。
+1. 核对公共执行器与本地 Packages 下载端的精确出口 IP 和最小应用范围白名单；仅包含“代码管理”和“制品仓库”。ECS 经 Workbench OSS 中转收包，无需为本流程新增 ECS Packages 白名单。
 2. 分别证明公共执行器能够读取精确 Codeup ref，并能够向 run-scoped Packages 路径上传和读取探针；探针验证后只删除该探针。
 3. 云效公共 Alinux 3 环境使用平台的 `python38` 运行时，并断言 Node 22、Python 不低于 3.8、`make` 和 C/C++ 编译器可用。默认 Python 3.6 不能作为 `node-gyp` 回退环境。
 4. 使用 npm 的 portable FFmpeg/FFprobe 包，不依赖公共执行器的交互式 `sudo` 或不稳定系统仓库。
 5. 保存流水线后重新读取已持久化 YAML，核对源 ref、完整 `TARGET_SHA`、七路 DAG、`publish-verified` 依赖和运行时选择。页面标题或旧缓存名称不构成配置证据。
-6. 同时断言持久化 YAML 含 `deploy_job`、`component: VMDeploy`、精确制品引用、`machineGroup: video2prod`、`executeUser: ecs-user`、显式 `/bin/bash` 包装、Release 根目录受保护状态检查和运行时验收命令，并确认 `video2-production` 的 Runner 为 `ok`、机器安装状态为 `Finished`。缺一项就停止；不得在普通部署中转用浏览器传包。
+6. 确认持久化 YAML 不会自动触发旧 VMDeploy 发布；用 `workbench exec` 实际证明 video2 profile 能以 ecs-user 连接目标实例。用本次 run-scoped 小探针实测 upload 与 ECS stat/checksum，成功后才启动七路矩阵。Workbench 不可用则停止，不自动换发布通道。
 
-任何预检失败都先归类为基础设施故障并修复环境；不要启动完整测试矩阵来重复制造同一失败。
+7. 在同类公共执行器上，用冻结 SHA 的完整锁文件运行与 quality 相同的 npm 审计命令；连接探针、小包审计或本地成功不能代替完整审计预检。近期出现网络超时时，按参考文件在两个独立 Job 中验证同一修复方案后再启动矩阵。
+
+预检失败先区分网络/工具链故障与有效审计发现的 critical 漏洞。前者继续有界诊断，后者按代码门禁处理；不要启动完整测试矩阵来重复制造同一失败。
 
 ## 1. 冻结唯一候选
 
@@ -76,38 +79,38 @@ description: 通过云效 Flow 公共构建集群的并行质量门禁，将 Vid
    - SHA-256 与构建 Job 上传的校验文件一致；
    - 制品不包含 `.env`、`data/`、`storage/`、SQLite、Git 凭据或 SSH 密钥。
 3. 将校验后的制品标记为 verified，并记录云效 run 链接、run ID、目标 SHA、checksum 和各 Job 结果。
-4. 任一门禁失败时，禁止发布并只清理该 run 的 pending artifact。不要清理整个制品根目录。
+4. 任一门禁失败时禁止发布。若可在原 run 内恢复失败 Job，隔离保留该 run 的 pending artifact 供原晋级步骤校验；确认放弃该 run 后再精确清理。不得跨 run 拼接成功结果，不清理整个制品根目录。
 5. 先区分基础设施失败与代码失败：clone 白名单、Packages 权限、Python/编译器和媒体二进制属于基础设施；typecheck、测试、构建和设计系统检查属于代码。不得通过改弱命令、跳过测试或放宽设计门禁把代码失败伪装成基础设施修复。
-6. 不得对同一根因无修改地重复运行。每次基础设施重试必须先取得新的直接证据并修复该层故障；后续阶段暴露的不同根因可以继续修复。优先只重试失败 Job；区域 PAT API 不支持目标操作时才重跑完整矩阵，并记录额外核分。代码失败默认只允许一个修复后继：提交最小代码修复、冻结新的 SHA、推送新的精确 Codeup ref，并重新运行全部门禁。
+6. 基础设施恢复按[分层超时与恢复预算](references/yunxiao-readiness.md#6-审计网络超时与恢复预算)执行：请求内重试、独立诊断、失败 Job 恢复和整轮重跑分别计数。停止无变化的重复运行，不因“一次重试用完”停止仍有新证据的低成本诊断。只有改变的网络/工具配置通过完整预检后才恢复门禁。优先恢复原 run 的失败 Job；PAT 不支持时检查已授权 Flow UI 的单任务重试，不能直接推定整轮重跑是唯一选择。配置无法应用到原 run、原 run 已不可恢复或源 SHA 改变时才重跑全矩阵，并记录原因及额外消耗。代码失败默认只允许一个修复后继：提交最小代码修复、冻结新的 SHA、推送新的精确 Codeup ref，并重新运行全部门禁。
 7. 同一 SHA 的单个时序断言只在已有至少一次同命令成功证据、日志显示其余用例通过且失败与资源时序一致时，允许一次不改门禁的复核。复核仍失败就按代码失败处理；不得增加 sleep、放宽断言或使用 `continueOnFail`。
 
 ## 4. 部署到 ECS
 
-部署前完整读取 [无浏览器可信制品传输](references/artifact-transfer.md) 和 [VMDeploy Job 契约](references/vmdeploy-job.md)。普通部署只有一条合法路径：
+部署前完整读取 [Workbench CLI 可信制品传输](references/artifact-transfer.md)。普通部署使用：
 
 ```text
-publish-verified → VMDeploy → video2-production/video2prod → ecs-user 发布与验收
+七路云效门禁 → publish-verified → 本地校验可信制品 → Workbench CLI upload/exec（profile video2）→ ecs-user 发布与验收
 ```
 
-1. `deploy_job` 必须 `needs [publish_verified_job]`，由云效 `VMDeploy` 直接把本次 Packages 包装制品下发至 run-scoped `/tmp` 路径。固定使用 `machineGroup: video2prod` 和 `executeUser: ecs-user`。
-2. 制品引用必须是 `$[stages.verify_stage.build_release_job.upload_pending.artifacts.video2-${TARGET_SHA}]`。云效配置校验未通过、引用不存在、主机组非 `ok`、机器忙或直接下发失败时，将本次发布标记为基础设施阻塞并停止。
-3. `VMDeploy` 会用 `/bin/sh` 启动 `run`。若命令含 `pipefail`、`[[`、数组、`mapfile` 或进程替换，必须把整个脚本包在 `exec /bin/bash <<'VIDEO2_DEPLOY_BASH' ... VIDEO2_DEPLOY_BASH` 中；仅写 `set -Eeuo pipefail` 会在业务命令前失败。
-4. 制品清单的敏感路径检查只匹配 Release 根目录的 `.env*`、`data/`、`storage/`、SQLite 和 SSH 私钥。不得用 `(^|/)data/` 或 `(^|/)storage/`，否则会误杀 `src/**/storage/` 和依赖内的 `data/`。
-5. **普通部署禁止使用 Workbench、浏览器上传、浏览器下载后再上传、Cloud Assistant 或复制登录态作为自动 fallback。** 禁止在失败后静默改走这些路线并声称部署完成。
-6. 只有用户在看到直接路径的具体阻塞证据后，明确授权“本次紧急恢复”时，才可单次使用独立应急通道。应急结果必须标成例外，不能修改本技能的默认路径，也不能作为自动化完成证据。
-7. 失败关闭是默认行为：直接路径没有满足契约时，本次部署结果只能是 `blocked`，不能是浏览器 fallback 后的 `complete`。
-8. 不得把浏览器 Cookie、Bearer Token 或 Packages 登录态复制进 ECS 命令。Packages 的认证内容 URL 在 ECS 上可能返回登录 HTML；任何尺寸异常、格式不符或 checksum 不匹配的下载都立即作废并删除。
-9. 校验 checksum、压缩格式、`.video2-build-commit` 和 `dist/app/index.html` 后再解包。Packages 下载结果是外层包装包；要求其中恰好有一个 Release tar 与一个配套 checksum，不要把包装包直接当 Release。
-10. 不要在 ECS 重新构建其他代码。确需 Codeup 临时读取能力时：
-   - 创建只读、一次性 Deploy Key；
-   - 只为 ECS 公网 IP 临时放行 Codeup；
-   - 完成或失败后移除 Deploy Key、ECS 私钥/公钥、临时源码目录并关闭临时白名单。
+1. 重新读取精确 run 的七路门禁及 publish-verified SUCCESS，绑定源 SHA、制品版本和 checksum；禁止直接部署尚未晋级的 build-release 制品。
+2. 使用已授权的 Packages API 下载到仓库 tmp 下的 run-scoped 目录；认证只在本地客户端使用，不复制浏览器 Cookie 或 Bearer Token 到 ECS。
+3. 校验包装包、唯一 Release tar/checksum、完整构建 SHA、dist/app/index.html 及敏感路径清单；只把经过校验的 Release 上传到 ECS 的独占 run-scoped 路径。
+4. 所有 Workbench 命令显式指定 profile video2、cn-hangzhou、目标实例和 ecs-user。同一会话串行执行 upload/exec，长发布期间不并发发出诊断 exec；保存 JSON、stdout/stderr、本地与远端退出码、timed_out 与耗时；远端复算 checksum 后才能解包。
+5. 复杂脚本通过显式 `/bin/bash` 执行。每次 exec 是独立 shell，不依赖上一次 cd/export；不得把超时、命令已发送或上传进度当完成。
+6. Workbench 失败时先检查远端进程、日志与部署锁，确定前次命令是否仍运行，再决定恢复；不得盲目重发发布命令。没有完整运行时证据则 blocked。
+7. 不自动转用 VMDeploy、浏览器传包、直接 SSH 或其他发布路线。用户已选择 Workbench CLI 为正常路径，不属于旧技能的紧急 fallback。
+8. 不在 ECS 重新构建其他代码；复用目标制品内的发布脚本，以 prebuilt 模式安装锁定依赖并发布。
+9. 敏感路径检查只匹配 Release 根目录的 .env*、data/、storage/、SQLite 和 SSH 私钥，不能误杀 src/**/storage/ 或依赖包的 data/。
+10. 解包前拒绝绝对路径、路径穿越和指向 staging 外的链接。校验失败保留诊断证据，盘点精确临时路径后按用户授权范围处理，不清空共享目录。
 11. 部署前检查运行中任务数；运行时不空闲则等待，不得强制切换。
 12. 盘点 `/opt/video2`、目标 Release、共享 `.env`、业务数据库与日志目录的 owner/mode。不得修改受保护数据。
+    在切换前记录 `current` 解析出的上一 Release 完整路径与 SHA；若不是 `/opt/video2/releases/<40位 SHA>` 下的真实目录，部署后不得自动清理历史 Release。检查目标制品中的发布脚本是否仍支持 `VIDEO2_RELEASES_TO_KEEP` 与 `VIDEO2_BACKUPS_TO_KEEP`；它可能在返回前调用 `prune-aliyun-artifacts.sh`。先盘点 Release 与备份数量，确认下列保留值均高于现有数量，避免验收前删掉回滚版本或数据库备份；若脚本不再接受该控制，不得继续部署。
 13. 始终以线上服务用户执行发布：
 
    ```bash
-   sudo -u ecs-user -H env \
+   env PM2_HOME=/home/ecs-user/.pm2 \
+     VIDEO2_RELEASES_TO_KEEP=2147483647 \
+     VIDEO2_BACKUPS_TO_KEEP=2147483647 \
      RUNNER_TRACKING_ID= \
      VIDEO2_WORKFLOW_RUNTIME_DOMAIN_AGENT_VIDEO=mastra \
      VIDEO2_MEMORY_RUNTIME=mastra \
@@ -120,10 +123,10 @@ publish-verified → VMDeploy → video2-production/video2prod → ecs-user 发�
 
 ## 5. 验证真实运行身份
 
-部署脚本成功后，以 `ecs-user` 独立运行目标 Release 自带的验证脚本：
+部署脚本成功后，通过另一次 `workbench exec --profile video2 ... --user-name ecs-user` 独立运行目标 Release 自带的验证脚本；以下是 exec 的远端命令：
 
 ```bash
-sudo -u ecs-user -H env \
+env PM2_HOME=/home/ecs-user/.pm2 \
   VIDEO2_WORKFLOW_RUNTIME_DOMAIN_AGENT_VIDEO=mastra \
   VIDEO2_MEMORY_RUNTIME=mastra \
   bash "/opt/video2/releases/$TARGET_SHA/scripts/verify-aliyun-runtime.sh" \
@@ -142,19 +145,21 @@ PID 在健康检查过程中变化、cwd 不匹配、内部请求失败或公网
 
 ## 6. 清理、记录与报告
 
-1. 清理前解析并盘点每个精确临时目标。只删除本次 run 的临时密钥、源码、staging 和 pending artifact；保留 verified Release 与回滚所需的上一版本。
-2. 再次确认一次性 Codeup Deploy Key 和临时白名单已移除。供公共集群读取 Codeup/Packages 以及供 VMDeploy 从 ECS 下载 Packages 的精确、已启用、最小应用范围白名单可以保留，但要在报告中说明。
-3. 更新仓库外部署记录。记录时间、完整 SHA、相对上版变化、并行门禁墙钟时间、部署与验收耗时、失败/重试和剩余风险。
-4. 检查 Video2 工作树，明确现有未提交修改不属于已冻结 SHA。
-5. 最终报告提供：
+1. 只有第 5 节全部验收通过后，按 [ECS Release 清理](references/artifact-transfer.md#ecs-release-清理) 处理历史版本：保护本次目标 Release 和切换前记录的上一 Release，盘点其余精确目录并在得到删除确认后清理；失败、回滚或身份不明时不清理。清理后重新核对 `current`、两个 PM2 cwd、保留目录及磁盘空间。数据库备份、共享状态和发布日志不属于此次清理范围。
+2. 清理前解析并盘点每个精确临时目标。只删除本次 run 的临时密钥、源码、staging 和 pending artifact；保留 verified 制品、当前与上一 Release。
+3. 再次确认一次性 Codeup Deploy Key 和临时白名单已移除。公共执行器与本地 Packages 下载端的精确最小白名单可以保留，但要在报告中说明；旧 ECS 白名单未使用时明确记录，不擅自删除其他工作流的权限。
+4. 更新仓库外部署记录。记录时间、完整 SHA、相对上版变化、并行门禁墙钟时间、部署与验收耗时、失败/重试、Release 清理清单与释放空间、剩余风险。
+5. 检查 Video2 工作树，明确现有未提交修改不属于已冻结 SHA。
+6. 最终报告提供：
    - 云效 run 链接与七个门禁结果；
    - 完整 `TARGET_SHA` 与制品 checksum；
    - 两个 PM2 PID 及目标 cwd；
    - 内部与公网 HTTP 状态；
    - 整体墙钟时间和最终成功链路时间；
    - 并行门禁墙钟时间与累计核分口径的区别；
-   - `VMDeploy`、`video2prod` 与 ECS Runner 的实际结果；如直接路径阻塞，明确说明本次没有部署且没有转用浏览器；
+   - Workbench CLI 版本、profile video2、实例、登录用户、上传结果、远端 checksum、exec 退出码和耗时；确认旧 VMDeploy 未执行；
    - `present` 是否未变化；
+   - 当前与上一 Release SHA、已删除的历史 Release 路径和释放空间；若未清理，说明原因；
    - 临时权限清理结果与未处理风险。
 
 缺少任一运行时证据时继续执行或明确报告阻塞，不要把“云效成功”“已上传制品”或“部署命令已发送”表述为线上已经运行目标版本。

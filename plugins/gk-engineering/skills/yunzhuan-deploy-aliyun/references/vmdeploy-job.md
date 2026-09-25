@@ -1,3 +1,5 @@
+> 历史参考，已由 Workbench CLI（profile video2）替代。普通部署不加载或执行本文件的 Job；见 artifact-transfer.md。以下仅保留旧配置用于审计，不构成当前执行指令。
+
 # VMDeploy Job 契约
 
 ## 固定资源

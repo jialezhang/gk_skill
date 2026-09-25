@@ -56,7 +56,7 @@ def validate_skill(path: Path, errors: list[str]) -> None:
     for target in re.findall(r"\]\(([^)]+)\)", text):
         if "://" in target or target.startswith("#"):
             continue
-        require((path / target).exists(), f"broken reference {target} in {skill_file}", errors)
+        require((path / target.split("#", 1)[0]).exists(), f"broken reference {target} in {skill_file}", errors)
 
 
 def manifest_value(text: str, section: str, key: str) -> str | None:
