@@ -22,6 +22,7 @@ EXPECTED_SKILLS = {
     "create-implementation-plan",
     "goal-driven-delivery",
     "goal-retrospective",
+    "project-code-stats",
     "integrate-goals",
     "review-delivery-gate",
 }
@@ -101,6 +102,8 @@ def main() -> int:
         "skills/unify-brach/references/reconciliation.md",
         "skills/goal-retrospective/agents/openai.yaml",
         "skills/goal-retrospective/references/report-template.md",
+        "skills/project-code-stats/agents/openai.yaml",
+        "skills/project-code-stats/scripts/count_lines.py",
         "spec-kit/preset/preset.yml",
         "spec-kit/preset/templates/spec-template.md",
         "spec-kit/preset/templates/scope-assessment-template.yaml",

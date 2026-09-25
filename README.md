@@ -39,7 +39,7 @@ codex plugin marketplace add .
 codex plugin add gk-engineering@gk-skill
 ```
 
-Restart Codex after installation so the twelve skills are discovered.
+Restart Codex after installation so the fourteen skills are discovered.
 
 ## Install the Spec Kit layer into a project
 
@@ -133,6 +133,7 @@ The entry `SKILL.md` files are intentionally short routing surfaces. They are no
 | `$integrate-goals` | Clean integration worktree, ordered Goal merge, conflict routing, full verification, Luna acceptance, and cross-session evidence/telemetry aggregation |
 | `$review-delivery-gate` | Luna routine evidence review, Terra code-quality review, Sol escalation classification, exact-target acceptance, and final PRD-to-runtime reconciliation |
 | `$goal-retrospective` | Post-completion Goal identity and cost reconciliation, actual-stage reconstruction, invalid-run accounting, plan/acceptance audit, and executable next-cycle rules |
+| `$project-code-stats` | Read-only counts for source, tests, and optional `docs/` text; reports physical, nonblank, and net code lines with like-for-like baseline comparison |
 
 The planning skill is therefore not a reduced replacement for the earlier planning work. It preserves the high-value readiness, responsibility-replacement, verification, rollback, and Legacy-exit methods, while removing repeated prose and treating unsupported implementation guesses as `VERIFY_FIRST` rather than facts.
 

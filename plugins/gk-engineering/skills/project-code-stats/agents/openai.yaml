@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目代码统计"
+  short_description: "统计项目代码、测试与文档行数并比较同口径变化"
+  default_prompt: "使用 $project-code-stats 统计当前项目的代码信息，包含测试代码并说明统计口径。"
