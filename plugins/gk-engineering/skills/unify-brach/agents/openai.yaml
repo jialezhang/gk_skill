@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unify Brach"
+  short_description: "Merge and remove all non-main Git state safely"
+  default_prompt: "Use $unify-brach to reconcile non-main branches, worktrees, detached HEADs, and stashes into main, then push and clean up."
