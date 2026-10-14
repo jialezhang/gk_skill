@@ -145,7 +145,7 @@ PID 在健康检查过程中变化、cwd 不匹配、内部请求失败或公网
 
 ## 6. 清理、记录与报告
 
-1. 只有第 5 节全部验收通过后，按 [ECS Release 清理](references/artifact-transfer.md#ecs-release-清理) 处理历史版本：保护本次目标 Release 和切换前记录的上一 Release，盘点其余精确目录并在得到删除确认后清理；失败、回滚或身份不明时不清理。清理后重新核对 `current`、两个 PM2 cwd、保留目录及磁盘空间。数据库备份、共享状态和发布日志不属于此次清理范围。
+1. 只有第 5 节全部验收通过后，按 [ECS Release 清理](references/artifact-transfer.md#ecs-release-清理) 自动处理历史版本：保护本次目标 Release 和切换前记录的上一 Release，盘点并直接删除其余符合条件的旧 Release，无需再次请求用户确认；失败、回滚或身份不明时不清理。清理后重新核对 `current`、两个 PM2 cwd、保留目录及磁盘空间。数据库备份、共享状态和发布日志不属于此次清理范围。
 2. 清理前解析并盘点每个精确临时目标。只删除本次 run 的临时密钥、源码、staging 和 pending artifact；保留 verified 制品、当前与上一 Release。
 3. 再次确认一次性 Codeup Deploy Key 和临时白名单已移除。公共执行器与本地 Packages 下载端的精确最小白名单可以保留，但要在报告中说明；旧 ECS 白名单未使用时明确记录，不擅自删除其他工作流的权限。
 4. 更新仓库外部署记录。记录时间、完整 SHA、相对上版变化、并行门禁墙钟时间、部署与验收耗时、失败/重试、Release 清理清单与释放空间、剩余风险。

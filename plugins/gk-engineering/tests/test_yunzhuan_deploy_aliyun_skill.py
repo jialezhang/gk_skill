@@ -91,7 +91,10 @@ def main() -> int:
     assert "VIDEO2_RELEASES_TO_KEEP=2147483647" in skill
     assert "VIDEO2_BACKUPS_TO_KEEP=2147483647" in skill
     assert "## ECS Release 清理" in transfer
-    assert "取得用户对该清单的明确删除确认" in transfer
+    assert "自动处理历史版本" in skill
+    assert "无需再次请求用户确认" in skill
+    assert "无需用户确认" in transfer
+    assert "取得用户对该清单的明确删除确认" not in transfer
     assert "数据库备份、共享状态和发布日志不属于此次清理范围" in skill
     assert "只有前两条暂不可用时，才使用 Workbench" not in all_text
     assert "Workbench 文件任务中心：仅作临时 fallback" not in all_text
