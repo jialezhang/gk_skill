@@ -133,7 +133,7 @@ The entry `SKILL.md` files describe the workflow and route to relevant detail. L
 | `$merge-push-primary` | Merge current-branch changes into local main before committing and pushing, verify the result, remain on main, and safely delete the local source branch |
 | `$sync-worktrees-primary` | Active-worktree inventory, clean-source consolidation into remote primary, commit-ancestry proof, documented service restart, and runtime-revision health evidence |
 | `$unify-brach` | Reconcile local and remote branches, detached and dirty worktrees, and stashes into main; commit by theme, verify the push, then delete accounted sources |
-| `$yunzhuan-deploy-aliyun` | Immutable Video2 release deployment through Yunxiao parallel quality gates, verified prebuilt artifacts, ECS service-user isolation, runtime identity proof, and temporary-access cleanup |
+| `$yunzhuan-deploy-aliyun` | PAT API 与 Workbench CLI 优先；按可信基线与改动影响选择局部测试或全量十三路（含十个普通测试分片），保留必要质量门禁、可信制品和运行身份核验；同版本只补失败 Job，同一可信制品重部署不重复测试 |
 | `$product-to-delivery` | Lifecycle state detection, approval protocol, stage routing, recovery, and Sol/Terra authority boundaries |
 | `$create-product-prd` | Discovery normalization, repository and user evidence, product-state modeling, requirement metadata, independent review, and deterministic PRD validation |
 | `$assess-goal-scope` | Repository-based work packages, P50/P80/P90 sizing, split recommendation, timeout decision, dependency/conflict graph, and Goal boundary handoff |

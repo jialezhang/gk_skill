@@ -10,32 +10,45 @@
 
 ## 1. Job 拓扑
 
-将质量检查放在同一个验证 Stage。云效 YAML 中，同一 Stage 下未声明相互 `needs` 的 Job 默认并行：
+先按主技能确定 `validation-plan.json`。本页描述局部验证，并规定全量默认十个普通测试分片；拓扑由本轮必要选集决定。
 
-```text
-verify stage
-├── quality
-├── test-1
-├── test-2
-├── test-3
-├── test-4
-├── test-media
-└── build-release ── upload pending artifact
-          │
-          └──────────────┐
-                         ▼
-publish-verified needs [quality, test-1, test-2, test-3, test-4, test-media, build-release]
-                         │
-                         ▼
-Workbench CLI（profile video2）upload / exec
-        │
-        ▼
-ecs-user 发布与独立 runtime verification
+### 局部验证（affected）
+
+必要拓扑为 `quality`、`build-release`、`test-affected`（有普通测试时）、`test-media`（有受影响媒体测试时）→ `publish-verified`。无运行时影响的纯文档/注释通常不部署；若明确发布新 SHA，quality 与 build-release 仍执行，测试可按有证据的空选集标记不适用。重部署同一可信制品复用原晋级收据，不新建验证 run。
+
+执行前冻结计划：
+
+- `BASELINE_SHA`、`TARGET_SHA` 与可核验的基线收据；包含全部累计待验证改动，不能只看最后一次 commit。
+- `mode`、变更文件、依赖/调用链分析、选定完整测试文件、未执行范围及不适用理由；测试/构建配置、共享资源和动态依赖必须纳入影响分析。
+- 必要 Job、实际命令、工具链/环境、manifest/lock 和相关输入摘要；计划内容生成稳定摘要，Job 与晋级步骤使用同一摘要。
+
+选集从完整仓库测试清单中解析出准确路径，按参数数组传给 `npm test -- <files...>`；路径必须存在且确为测试文件，重命名/删除须有替代覆盖。Vitest 的 related/changed 或按文件名匹配只能辅助分析，不能单独证明动态依赖和共享合同没有影响。普通与媒体选集分开，跨链路测试归入实际所需环境。
+
+每个测试 Job 输出实际执行文件清单及通过、失败、既有 skip 数。晋级时与计划逐项对账，不只检查退出码；空选集不得调用 `--passWithNoTests`，也不能创建不执行测试却宣称成功的占位 Job。全量模式的媒体排除列表仅用于分片去重，局部模式不得照抄成遗漏受影响媒体测试。
+
+`quality` 与 `build-release` 使用下文命令，不降低类型、审计或构建要求。`publish-verified` 的 `needs` 只包含本轮必要 Job，并验证计划摘要、SHA、选集覆盖和不适用理由。计划之外的测试不适用与失败、未完成是不同状态；必要 Job 的 skipped/cancelled/unknown 均不能通过。
+
+该模式需要持久化 YAML 和晋级端实际支持计划校验。仍固定旧分片数或不支持计划校验时，在获授权部署的范围内先完成适配及聚焦验证，至少覆盖有效局部计划、漏跑/空选集、计划摘要或 SHA 不符及必要 Job 失败的拒绝。仅改本文不表示这些能力已实现；不能在本地手工确认后绕过旧晋级合同。
+
+### 全量验证（full）
+
+默认拓扑为 quality、test-1 至 test-10、test-media、build-release，共 13 个独立验证 Job；publish-verified 另计。独立 Job 位于同一 Stage，互无串行 needs，晋级器依赖本轮全部必要 Job。局部模式和重划的补验选集只建立必要 Job；原成功 Job 可按 [复用合同](result-reuse.md) 保留，不能创建空成功 Job 冒充复用。
+
+使用 `scripts/plan_test_shards.py` 为已确认的普通测试选集生成显式清单：
+
+```bash
+python3 scripts/plan_test_shards.py \
+  --manifest "$RUN_DIR/ordinary-test-files.json" \
+  --timings "$RUN_DIR/test-duration-seconds.json" \
+  --target-sha "$TARGET_SHA" --shards 10 \
+  --output "$RUN_DIR/shards.json"
 ```
 
-不要在七个验证 Job 之间建立串行依赖。publish-verified 汇合全部结果；本地协调器确认晋级成功后才通过 Workbench CLI 发布。移除或禁用旧 deploy_job，防止 VMDeploy 与 Workbench 双重发布。
+脚本路径相对本技能目录，实际调用使用其绝对路径。manifest 为准确完整测试路径数组；timings 为路径到测试秒数的对象，无历史时省略。脚本使用最长耗时优先分配，加入默认每文件 5 秒进程/导入估算；未知文件使用已知选集耗时中位数且至少 1 秒，这些只是可调整估算，不能作为通过证据。保留耗时来源、工具链和安装/导入成本；跨环境或过期数据需重新评估。小选集自动减少分片数，拒绝空/重复/越界路径和覆盖已有输出。
 
-若当前公共集群最大并发为 3，保留七个 Job；平台会先运行三个并在空闲后补位。这样仍比一个串行 Job 更快，也保持每个门禁可独立观察和重跑。
+先从完整测试清单分离普通与媒体组，所有完整文件恰好归属一个执行者；脚本只做规划，不判断业务影响，也不替代执行收据。将分配清单及摘要纳入 validation-plan；晋级器验证实跑清单逐项相等，包含全部必要测试且无重复。不要用固定 `--shard=i/4` 替代耗时均衡的显式清单。
+
+平台配额不足时让独立 Job 排队，报告实际重叠；不能据历史十路成功推定当前最大额度，不自动扩容或付费。移除旧 VMDeploy，只有晋级成功后才由 Workbench 发布。
 
 ## 2. 公共前置断言
 
@@ -61,7 +74,7 @@ command -v g++ >/dev/null
 npm ci
 ```
 
-流水线源必须固定在 `ci-target-<TARGET_SHA_SHORT>`，环境变量保存完整 `TARGET_SHA`。分支名只能帮助定位，不能代替 SHA 断言。公共 Alinux 3 配置使用 `python38`；完整环境要求见 [云效环境预检](yunxiao-readiness.md)。
+流水线源必须固定在 `ci-target-<TARGET_SHA_SHORT>`，环境变量保存完整 `TARGET_SHA`。分支名只能帮助定位，不能代替 SHA 断言。公共 Alinux 3 配置使用 `python38`，并按[云效环境预检](yunxiao-readiness.md#2-公共执行器工具链)设置 Job 独占 Python 入口；上述 `python3` 断言必须检查测试子进程真正使用的解释器，不能只验证已安装的另一条命令。
 
 ## 3. 各 Job 命令
 
@@ -78,22 +91,24 @@ npm audit --omit=dev --audit-level=critical
 
 `npm audit` 可以报告 low/moderate/high，但仅 critical 阻止当前发布。完整报告仍进入运行证据和风险摘要。
 
-### test-1 至 test-4
+### test-1 至 test-10（全量默认；选集/恢复可更少）
 
-每个 Job 只替换 `SHARD` 的值：
+每个 Job 从冻结计划中提取属于自己的准确清单，先校验计划摘要、SHA、非空和路径；以数组执行完整文件，保留现有 worker/隔离配置：
 
 ```bash
 set -Eeuo pipefail
-SHARD=1
 mkdir -p tmp/storage-owner
-npm test -- \
-  --shard="${SHARD}/4" \
-  --exclude='src/tests/{aliyunNlsTranscriber,copilotWorkflowRunner,experimentVisualMedia,openAiCompatibleProvider,videoBreakdownMedia}.test.ts'
+mapfile -t selected_files < "$JOB_TEST_FILES"
+test "${#selected_files[@]}" -gt 0
+npm test -- --allowOnly=false --run "${selected_files[@]}" \
+  --reporter=default --reporter=json --outputFile.json=tmp/validation-report.json
 ```
 
-四个 Job 的 `SHARD` 必须恰好为 `1 2 3 4`，不能重复或缺失。保持 `fail-fast` 关闭或等价行为，让全部失败证据可见，但后续晋级仍要求全部成功。
+每片上传完整 JSON 报告和经验证的收据。观察到部分文件通过但 Job 超时、停止或存在未处理异常，不等于完整成功收据。孤立失败保留其他健康 Job；代码修复先跑失败完整文件和调用链回归。预算耗尽且持续有进展时，不按同一大分片原样再跑；按 [局部恢复](result-reuse.md) 保留有效结果并将受影响选集重划为更小的并行 Job。
 
 ### test-media
+
+以下是全量模式的完整媒体组；局部模式只执行计划中受影响的完整媒体测试文件，仍使用相同依赖预检：
 
 ```bash
 set -Eeuo pipefail
@@ -146,7 +161,7 @@ sha256sum "$artifact" > "$checksum"
 
 ## 4. 制品与晋级契约
 
-`publish-verified` 使用 `needs` 等待七个 Job。不要使用 `continueOnFail`、`always` 后无条件发布，或仅检查构建 Job。
+`publish-verified` 使用 `needs` 等待本轮全部必要 Job，默认全量为 13 个验证 Job，实际依冻结计划确定。先对账验证计划摘要、执行身份和测试集合，再检查制品。不要使用 `continueOnFail`、`always` 后无条件发布，或仅检查构建 Job。
 
 下载 pending artifact 后执行：
 
@@ -172,7 +187,9 @@ test -f "$staging/dist/app/index.html"
 
 不要在 `set -o pipefail` 下使用 `tar -tzf ... | grep -q`；`grep` 提前退出可能让 `tar` 因 SIGPIPE 返回失败。先完整生成清单再检查。
 
-晋级记录至少绑定：`RUN_ID`、`TARGET_SHA`、artifact 名称、SHA-256、七个 Job 的 success 状态。只有该记录存在时，部署步骤才能取得制品。本地下载必须精确绑定该 run 的 Packages 名称、版本和晋级 checksum，不能用 latest 或其他 run 的构建结果。
+晋级记录至少绑定：`RUN_ID`、`BASELINE_SHA`、`TARGET_SHA`、验证模式及计划摘要、选集/实跑清单与计数、不适用范围及理由、工具链/环境及输入摘要、artifact 名称、SHA-256、全部必要 Job 的 success 状态。全量模式须证明全部普通分片与媒体组覆盖完整清单。只有该记录存在时，部署步骤才能取得制品。本地下载必须精确绑定该 run 的 Packages 名称、版本和晋级 checksum，不能用 latest；合法复用必须同时绑定制品来源 run 和本轮验证 run，详见复用合同。历史可信制品按原计划合同复核，不因新增计划字段而强制重测。
+
+旧结果只有在既有受支持校验器证明输入、命令、工具链/环境等价，并生成含原 SHA/run、输入摘要及复用理由的收据后，才能计作本轮必要门禁；原 run 不改写。局部模式把未受影响范围记为不适用，并不等于跨 SHA 复用了测试通过结果。没有复用能力时，重新执行本轮选中的测试即可，不自动升级成全仓重跑。
 
 若 Packages 下载结果是包含 Release tar 与 checksum 的外层包装包，先解开包装包再执行上述校验；不要对包装包本身读取 `.video2-build-commit`。
 
@@ -180,10 +197,10 @@ test -f "$staging/dist/app/index.html"
 
 ## 5. 并发、超时与计费
 
-- 从“Flow → 资源用量”读取当前组织的最大公共任务并发数。不要根据套餐宣传页猜测实际配额。
-- 基础并发为 3 时，七个 Job 会分批运行；开通按量计费或套餐支持弹性伸缩时可同时启动更多 Job。
+- 优先通过已授权资源 API 核验当前并发额度；API 不可读时按[无网页登录的并发与额度核验](yunxiao-readiness.md#7-无网页登录的并发与额度核验)记录额度未知和实际 Job 重叠，不强制打开“Flow → 资源用量”。不要根据套餐宣传页、历史配置或已观察并发推定实际最大配额。
+- 按现有配额调度计划中的独立 Job；局部模式仅运行必要 Job，不自动开通按量计费或弹性扩容。
 - 公共集群按任务实际运行的 CPU 核数 × 分钟计核分。并行主要缩短墙钟时间，不会自动减少累计核分；独立 `npm ci` 可能略微增加核分。
 - Job 排队时间不应记为构建核分，但必须计入整体发布墙钟时间。
-- 初始超时建议：quality 15 分钟、普通 shard 各 30 分钟、media 20 分钟、build 15 分钟、publish 5 分钟。根据连续成功运行的 P95 调整，不要统一放大到 90 分钟。
+- 单片测试目标约 10–15 分钟；普通 Job 可从 20 分钟预算起评估，并计入独立安装、工具准备和上传。quality 15、media 20、build 15、publish 5 分钟仅作起点，按相近环境 P95 和冷缓存成本留余量。若单个重文件已接近预算，提前单独安排或诊断，不依赖超时后整片重跑；测试断言时限不变。
 - 单个测试分片的孤立时序断言只有在同一 SHA、同一命令已有成功 run，且失败日志显示其余测试通过时，才允许一次原命令复核。不得通过增加 sleep、修改预期或 `continueOnFail` 把波动隐藏掉；复核再次失败就停止并按代码问题处理。
 - 同一共享基础设施原因连续失败三次时停止受影响的剩余矩阵，诊断公共故障。孤立审计超时按预检参考的分层预算处理，保留仍健康的独立 Job；不要把请求重试次数当作整轮矩阵次数，也不要用重跑矩阵代替诊断。

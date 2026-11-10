@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
+import sys
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[1] / "skills" / "yunzhuan-deploy-aliyun"
@@ -18,14 +20,13 @@ def main() -> int:
     transfer = (SKILL_ROOT / "references" / "artifact-transfer.md").read_text(
         encoding="utf-8"
     )
-    all_text = skill + reference + readiness + transfer
+    reuse = (SKILL_ROOT / "references" / "result-reuse.md").read_text(encoding="utf-8")
+    all_text = skill + reference + readiness + transfer + reuse
 
     required_jobs = {
         "quality",
         "test-1",
-        "test-2",
-        "test-3",
-        "test-4",
+        "test-10",
         "test-media",
         "build-release",
         "publish-verified",
@@ -37,7 +38,9 @@ def main() -> int:
         "TARGET_SHA",
         "git rev-parse HEAD",
         "npm ci",
-        "--shard=\"${SHARD}/4\"",
+        "scripts/plan_test_shards.py",
+        "ARTIFACT_ORIGIN_RUN_ID",
+        "VALIDATION_RUN_ID",
         "npm audit --omit=dev --audit-level=critical",
         "dist/app/index.html",
         ".video2-build-commit",
@@ -100,6 +103,10 @@ def main() -> int:
     assert "Workbench 文件任务中心：仅作临时 fallback" not in all_text
     assert ".artifacts.default" not in all_text
     assert "同 SHA 最多一次有证据的重试" not in all_text
+    subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("test_yunzhuan_shard_planner.py"))],
+        check=True,
+    )
     print("OK: yunzhuan-deploy-aliyun skill contracts")
     return 0
 

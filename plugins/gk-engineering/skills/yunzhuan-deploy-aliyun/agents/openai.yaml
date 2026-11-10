@@ -1,4 +1,4 @@
 interface:
   display_name: "云转部署阿里云"
-  short_description: "通过云效并行门禁和 Workbench CLI video2 profile 部署 Video2"
-  default_prompt: "Use $yunzhuan-deploy-aliyun to verify and deploy an immutable Video2 release through Yunxiao parallel gates and Workbench CLI with the video2 profile as ecs-user, without browser artifact transfer."
+  short_description: "按影响选测、十路耗时均衡、有效收据复用后部署 Video2"
+  default_prompt: "Use $yunzhuan-deploy-aliyun to assess changes against a trusted baseline, select affected tests or full validation when warranted, and deploy an immutable Video2 release using Yunxiao PAT APIs and Workbench CLI profile video2 as ecs-user. For full validation default to ten duration-balanced independent ordinary-test jobs alongside quality, media and build. Reuse verified successful receipts, split budget-exhausted shards instead of blindly retrying them, and keep artifact-origin and validation run identities explicit. Preserve all required quality, artifact and runtime identity checks; reuse valid results without claiming unexecuted tests passed. Request web login only for a necessary operation unavailable through authorized APIs or CLI."

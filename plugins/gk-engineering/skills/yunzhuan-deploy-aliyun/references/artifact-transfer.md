@@ -10,12 +10,12 @@ workbench exec --profile video2 --region cn-hangzhou \
   --output json --timeout 30 --command 'id -un'
 ```
 
-先检查本机 `workbench exec --help` 与 `upload --help`，以实际安装版本为准。同一 profile/实例的调用会复用 session，所有 upload/exec 必须串行等待完成；长发布 exec 未结束时不要再发 exec 读取日志，实测会导致输出混入、缺失或超时。exec 每次按独立 shell 状态组织命令；通过 subprocess 参数数组传递复杂命令，或将脚本上传后显式 bash 执行，避免本地 shell 展开远端变量。本地进程退出码与 JSON exit_code 都必须是 0，timed_out 不得为 true，且业务证据完整。v1.0.1 实测超时可同时返回 JSON exit_code=0 和本地退出码124，不能只看 JSON。
+先用 `workbench version` 记录版本，再检查本机 `workbench exec --help` 与 `upload --help`，以实际安装版本为准；v1.0.1 不支持 `--version`。profile 连接与云效网页登录独立，先运行上述只读命令，不因浏览器过期重建凭据。同一 profile/实例的调用会复用 session，所有 upload/exec 必须串行等待完成；长发布 exec 未结束时不要再发 exec 读取日志，实测会导致输出混入、缺失或超时。exec 每次按独立 shell 状态组织命令；通过 subprocess 参数数组传递复杂命令，或将脚本上传后显式 bash 执行，避免本地 shell 展开远端变量。本地进程退出码与 JSON exit_code 都必须是 0，timed_out 不得为 true，且业务证据完整。v1.0.1 实测超时可同时返回 JSON exit_code=0 和本地退出码124，不能只看 JSON。
 
 ## 可信制品与上传
 
-1. 重新读取 Flow 1441793 的精确 run，确认七路门禁和 publish-verified 全部 SUCCESS；源 SHA、制品版本、晋级 checksum 必须一致。Flow 不得再执行旧 VMDeploy 发布 Job。
-2. 经授权 Packages API 在本地 tmp/run-scoped 路径下载包装包；凭据只由本地客户端读取，不打印、不上传。PAT 缺少制品读权限时，可用已授权云效会话读取精确版本的 resources 元数据，取得短时签名 URL，再由本地 HTTP 客户端下载。元数据读取沿用项目浏览器约定；签名 URL 不打印、不保存到长期日志、不发送到 ECS。此方式依然通过 Workbench CLI 上传制品，不使用浏览器传包。校验元数据中的 size、md5/sha256 和压缩格式，拒绝 HTML 登录页。
+1. 重新读取 Flow 1441793 的精确验证 run，确认其全部新必要 Job 与 publish-verified SUCCESS，并逐项校验合法复用的原成功结果；默认全量核对十个普通分片及质量、媒体、构建的全部必要结果，局部模式核对选集覆盖和未执行范围的不适用理由。源 SHA、制品版本、晋级 checksum 必须一致；如有合法复用，先按 [复用合同](result-reuse.md) 分别验证制品来源 run 与验证晋级 run，不要求含被取消 Job 的来源 run 整体为 SUCCESS。重新部署同一可信制品只复核原有效晋级收据，不触发新测试/构建。Flow 不得再执行旧 VMDeploy 发布 Job。
+2. 优先按下节从 PAT 可读的精确 Flow run 输出取得 Packages 下载信息，由本地 HTTP 客户端下载到 tmp/run-scoped 路径；其次使用受支持且已授权的 Packages API。缺少 Packages 管理权限不代表不能下载制品。两条路径都无法取得必要制品时才考虑已有授权网页会话；确需重新登录时，先按主技能说明具体 API 错误与阻塞。凭据只由本地客户端读取，不打印、不上传；短时签名 URL 不打印、不保存到长期日志、不发送到 ECS。校验元数据中的 size、md5/sha256 和压缩格式，拒绝 HTML 登录页。
 3. 安全展开外层包装，要求恰好一个对应 Release tar 和一个 checksum。校验内层 SHA-256、.video2-build-commit、dist/app/index.html，检查根目录敏感路径；拒绝绝对路径、.. 路径穿越和逃逸链接。
 4. 在 ECS /tmp 创建精确 run-scoped 独占目录，不覆盖已有路径。先上传小探针，再通过 exec 校验远端大小和 SHA-256；通过后再上传 Release。
 
@@ -48,14 +48,26 @@ Workbench 是用户指定的正常发布通道；禁止自动退回 VMDeploy、�
 3. 在持有 `/opt/video2/.deploy.lock` 的单次远端清理会话中再次核对：`current` 仍指向 `TARGET_SHA`，两个在线 PID/cwd 仍指向目标 Release，上一 Release 仍在原路径，待删列表与盘点清单一致且没有进程从这些目录运行。对清单中每个目录再次检查真实目录、非链接、非挂载点、直属位置、40 位 SHA 名称和身份文件，然后逐个按精确路径删除；不使用通配符或按时间排序的批量 prune。任何前提变化即停止，不继续删除。
 4. 再次盘点直属 Release 目录，核对已授权删除项与当前、上一版本和其他保留项；重跑目标 Release 的身份与健康检查，并记录 `df` 前后空间、实际删除路径和未处理异常。清理失败不改变已验证的部署结果，但不能声称存储回收已完成；保留证据并报告。
 
-## 已验证的 Packages 元数据读取入口
+## 优先从 Flow PAT 读取精确制品
 
-区域站点为 `https://jingzhun-cn-hangzhou.devops.aliyuncs.com`。已授权会话的 JSON 接口：
+本地 PAT `GET /pipelines/1441793/runs/<RUN_ID>` 已能提供制品信息，不要求 Packages 管理 API 或网页会话。普通路径中制品与验证 run 相同；合法复用时分别使用 `ARTIFACT_ORIGIN_RUN_ID` 和 `VALIDATION_RUN_ID`，前者定位原构建包，后者定位完整晋级收据。来源失败/取消不否定其独立成功 Job，也不能把失败 Job 当成功：
+
+1. 普通路径重新读取同一 run 终态、验证计划及全部必要 Job（默认全量含晋级共 14 个，实际依计划确定）；合法复用则读取 VALIDATION_RUN_ID 的成功晋级及其全部新必要 Job，并逐项验证 ARTIFACT_ORIGIN_RUN_ID 中保留的成功 Job，不把已取消的旧分片纳入成功项，也不要求来源 run 整体 SUCCESS。确认源 commit、每个必要 Job 的 `params.TARGET_SHA`、成功 Job 的 `outputsToEnv.CI_COMMIT_SHA` 均为完整 `TARGET_SHA`，并核对必要门禁及 `publish-verified` 的 SUCCESS。局部模式还需核对计划摘要、选集与不适用理由；历史可信制品按其原计划合同复核。运行中的源 commit 暂为空时等待，不能以分支名替代。
+2. 在 ARTIFACT_ORIGIN_RUN_ID 中找到保留的成功 `build-release` 的 `jobSign`（已实测 `verify_stage-build_release_job`）。解析其 `result` JSON 的 `data.ARTIFACTS` 和上传步骤的 `<jobSign>-upload_pending.dynamic_output.<后缀>`；动态后缀不固定，必须按本次已持久化 YAML 中的步骤标识匹配且唯一。字段可能包含嵌套 JSON 字符串，逐层解码并验证结构；未知或歧义结构停止，不猜字段、不选择 latest。
+3. 将 ARTIFACTS 的完整 `name`（`video2-<完整 SHA>`）、`version`、`fileSize` 与动态输出的 `version`、`downloadUrl`、`md5` 交叉核对；版本必须为 `1441793-<ARTIFACT_ORIGIN_RUN_ID>`；普通路径中它等于本轮 RUN_ID。URL 必须是 HTTPS、固定区域 host，路径为 `/generic/flow_generic_repo/files/video2-<完整 SHA>`（可有平台路径前缀），query 的 version 必须匹配；拒绝跨 host 重定向。URL 或格式变化时诊断当前协议，不自动放宽绑定。
+4. 本地有界下载，校验完整字节数、包装包 MD5 与 gzip 格式；这些只证明传输完整性。仍必须安全检查外层与内层 tar、验证 `.video2-build-commit`，并使 Release SHA-256 与本轮 VALIDATION_RUN_ID 的 `publish-verified` 完整日志的 `VERIFIED_ARTIFACT_SHA256`（或当前晋级步骤的等价明确收据）一致。build 上传成功不构成晋级，包装包 MD5 不能替代内层 SHA-256。
+5. 探针使用同一提取与下载方式，但绑定本次 preflight run、探针 Job/步骤与 `video2-preflight-<完整 SHA>`，检查探针内容。探针成功不替代正式 run 的全部必要门禁成功与晋级收据。
+
+短时 URL 过期时重新读取同一 run 的有效输出，或用受支持的制品 API 续取同一版本；不能改用其他 run 或 latest。原始 run/Job 输出含 URL 时仅保存在本地受限临时目录，长期收据只记录 run、SHA、module/version、大小与摘要。
+
+## 例外：已授权网页会话的 Packages 元数据
+
+仅在上述 API 路径无法取得必要制品、且已说明具体原因时使用；沿用项目 Ego 浏览器约定，不导出浏览器 Cookie 或 Bearer Token。区域站点为 `https://jingzhun-cn-hangzhou.devops.aliyuncs.com`。已授权会话的 JSON 接口：
 
 - `GET /packages/ui/repo/GENERIC/repos/flow_generic_repo/modules?pageNum=0&pageSize=10&search=<精确制品名>&labelIds=&orderBy=latestUpdate&sort=desc`：从 modules 中按完整 module 名和 versions 的 `1441793-<RUN_ID>` 精确筛选，不能直接选 latestVersion。
 - `GET /packages/ui/repo/GENERIC/repos/flow_generic_repo/versions/<VERSION_ID>/resources`：取得包装包的短时签名 url、size、md5、sha256。先断言 module/version 匹配本次 run，再由本地客户端读取该 url；必须校验返回字节数与包装包摘要。
 
-接口返回 successful 不等于制品晋级；仍须独立读取 Flow 八个 Job 的 SUCCESS 与 publish-verified 日志。底层协议或权限变化时按具体错误诊断，不靠猜 URL 或复制 Cookie 继续。
+接口返回 successful 不等于制品晋级；仍须独立读取验证 run 全部新必要 Job 的 SUCCESS、合法复用收据与 publish-verified 日志；普通全量无复用时含晋级共 14 个，数量不得硬编码替代计划校验。底层协议或权限变化时按具体错误诊断，不靠猜 URL 或复制 Cookie 继续。
 
 
 ## ECS 安装与 Workbench 超时配合
