@@ -43,7 +43,7 @@ codex plugin marketplace add .
 codex plugin add gk-engineering@gk-skill
 ```
 
-Restart Codex after installation so the fourteen skills are discovered.
+Restart Codex after installation so the fifteen skills are discovered.
 
 ## Install the Spec Kit layer into a project
 
@@ -64,6 +64,8 @@ python3 plugins/gk-engineering/scripts/install.py \
 The installer adds the local preset, governance extension, and pre-delivery workflow. It does not start delivery or approve either gate.
 
 ## Use it
+
+Video2 直接发布使用 `$local-test-deploy`（本地测试部署）：固定 main 的 SHA，在本地完成完整门禁并生成同版制品，通过 Workbench 上线并核对实际 PID/cwd/current 与公网健康。默认 7 个独立测试分片同时运行、每片 2 worker（总计 14），核对实际进程采样和完整覆盖；禁止静默降并发，入口未支持时先报告阻塞。不重复触发云效或 Actions。用户明确需要云效通道时仍可选择 `$yunzhuan-deploy-aliyun`。
 
 The initial recommended surface is explicit stage commands:
 
@@ -133,6 +135,7 @@ The entry `SKILL.md` files describe the workflow and route to relevant detail. L
 | `$merge-push-primary` | Merge current-branch changes into local main before committing and pushing, verify the result, remain on main, and safely delete the local source branch |
 | `$sync-worktrees-primary` | Active-worktree inventory, clean-source consolidation into remote primary, commit-ancestry proof, documented service restart, and runtime-revision health evidence |
 | `$unify-brach` | Reconcile local and remote branches, detached and dirty worktrees, and stashes into main; commit by theme, verify the push, then delete accounted sources |
+| `$local-test-deploy`（本地测试部署） | Video2 本地全量测试、类型检查、构建与审计绑定固定 SHA；校验完整源码及前端制品后通过 Workbench 直接上线，核对实际 PID/cwd/current 与内外网健康，不重复云效测试 |
 | `$yunzhuan-deploy-aliyun` | PAT API 与 Workbench CLI 优先；按可信基线与改动影响选择局部测试或全量十三路（含十个普通测试分片），保留必要质量门禁、可信制品和运行身份核验；同版本只补失败 Job，同一可信制品重部署不重复测试 |
 | `$product-to-delivery` | Lifecycle state detection, approval protocol, stage routing, recovery, and Sol/Terra authority boundaries |
 | `$create-product-prd` | Discovery normalization, repository and user evidence, product-state modeling, requirement metadata, independent review, and deterministic PRD validation |

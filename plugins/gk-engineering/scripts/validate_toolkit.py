@@ -16,6 +16,7 @@ EXPECTED_SKILLS = {
     "sync-worktrees-primary",
     "unify-brach",
     "yunzhuan-deploy-aliyun",
+    "local-test-deploy",
     "product-to-delivery",
     "create-product-prd",
     "assess-goal-scope",
@@ -101,6 +102,9 @@ def main() -> int:
         "skills/unify-brach/agents/openai.yaml",
         "skills/unify-brach/references/reconciliation.md",
         "skills/goal-retrospective/agents/openai.yaml",
+        "skills/local-test-deploy/agents/openai.yaml",
+        "skills/local-test-deploy/references/workbench.md",
+        "skills/local-test-deploy/scripts/verify_artifact.py",
         "skills/goal-retrospective/references/report-template.md",
         "skills/project-code-stats/agents/openai.yaml",
         "skills/project-code-stats/scripts/count_lines.py",
@@ -205,6 +209,7 @@ def main() -> int:
         [sys.executable, str(plugin_root / "tests" / "test_delivery_policy_v2.py")],
         [sys.executable, str(plugin_root / "tests" / "test_generic_delivery_contract.py")],
         [sys.executable, str(plugin_root / "tests" / "test_yunzhuan_deploy_aliyun_skill.py")],
+        [sys.executable, str(plugin_root / "tests" / "test_local_test_deploy.py")],
     ]
     for command in checks:
         result = subprocess.run(command, text=True, capture_output=True)

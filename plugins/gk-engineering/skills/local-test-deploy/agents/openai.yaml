@@ -1,0 +1,4 @@
+interface:
+  display_name: "本地测试部署"
+  short_description: "本地七路并行、每路双 worker 完整验证后，直接部署并核对线上进程"
+  default_prompt: "使用 $local-test-deploy 将当前 main 固定为发布版本，以七个独立测试分片同时运行、每片两个 worker 完成全量测试与质量门禁，核对实际并行证据后直接部署到阿里云，并确认线上 API 和 Web 实际运行该版本。"
