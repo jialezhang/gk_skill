@@ -1,0 +1,4 @@
+interface:
+  display_name: "Grok 协作监督"
+  short_description: "与 Grok 协作完成编码任务，明确交付、自检、会话续接与集中验收"
+  default_prompt: "使用 $grok-collaboration，让 Grok 按已授权计划完成实现和自检，再集中审查与验收。"

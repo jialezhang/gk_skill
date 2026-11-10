@@ -43,7 +43,7 @@ codex plugin marketplace add .
 codex plugin add gk-engineering@gk-skill
 ```
 
-Restart Codex after installation so the fifteen skills are discovered.
+Restart Codex after installation so the sixteen skills are discovered.
 
 ## Install the Spec Kit layer into a project
 
@@ -64,6 +64,8 @@ python3 plugins/gk-engineering/scripts/install.py \
 The installer adds the local preset, governance extension, and pre-delivery workflow. It does not start delivery or approve either gate.
 
 ## Use it
+
+使用 `$grok-collaboration` 监督 Grok CLI 或其他独立 coding agent：按完整成果派工，保留执行者的实现与自检能力，核对模型与会话后低干预跟进，交审后集中验收和反馈。该技能可独立使用，不自动启动下面的 Spec Kit 交付流程；Grok CLI、权限及续接细节按需读取技能内参考。
 
 Video2 直接发布使用 `$local-test-deploy`（本地测试部署）：固定 main 的 SHA，在本地完成完整门禁并生成同版制品，通过 Workbench 上线并核对实际 PID/cwd/current 与公网健康。默认 7 个独立测试分片同时运行、每片 2 worker（总计 14），核对实际进程采样和完整覆盖；禁止静默降并发，入口未支持时先报告阻塞。不重复触发云效或 Actions。用户明确需要云效通道时仍可选择 `$yunzhuan-deploy-aliyun`。
 
@@ -146,6 +148,7 @@ The entry `SKILL.md` files describe the workflow and route to relevant detail. L
 | `$review-delivery-gate` | Luna routine evidence review, Terra code-quality review, Sol escalation classification, exact-target acceptance, and final PRD-to-runtime reconciliation |
 | `$goal-retrospective` | Post-completion Goal identity and cost reconciliation, actual-stage reconstruction, invalid-run accounting, plan/acceptance audit, and executable next-cycle rules |
 | `$project-code-stats` | Read-only counts for source, tests, and optional `docs/` text; reports physical, nonblank, and net code lines with like-for-like baseline comparison |
+| `$grok-collaboration` | 完整交付派工、执行者自主实现与自检、低干预监督和集中验收；附 Grok headless、明确会话续接、权限、ACP 与用量边界参考 |
 
 The planning skill is therefore not a reduced replacement for the earlier planning work. It preserves the high-value readiness, responsibility-replacement, verification, rollback, and Legacy-exit methods, while removing repeated prose and treating unsupported implementation guesses as `VERIFY_FIRST` rather than facts.
 
