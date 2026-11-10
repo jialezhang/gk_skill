@@ -1,168 +1,70 @@
 ---
 name: goal-driven-delivery
-description: Use when an approved Goal plan is ready for implementation, recovery, or checkpointed verification after scope and model-routing preflight have passed.
+description: Execute an implementation plan through verified completion, with dependency-aware implementation, optional delegation, focused checks, and recovery. Use when a plan is available and the user wants implementation to proceed.
 ---
 
 # Goal-driven Delivery
 
-Read these references completely before starting:
+拿到实施计划后，持续完成计划内的实现、集成和验证。以实际成果和验收证据判断完成，不让流程元数据成为实施前置条件。
 
-- [references/orchestration-contract.md](references/orchestration-contract.md)
-- [references/state-machine.md](references/state-machine.md)
-- [references/execution-packets.md](references/execution-packets.md)
-- [references/executor-micro-loop.md](references/executor-micro-loop.md)
-- [references/escalation-loop.md](references/escalation-loop.md)
-- [references/verification-loop.md](references/verification-loop.md)
-- [references/checkpoint-contract.md](references/checkpoint-contract.md)
-- [references/project-profile-contract.md](references/project-profile-contract.md)
-- [references/candidate-evidence-contract.md](references/candidate-evidence-contract.md)
-- [references/browser-acceptance-contract.md](references/browser-acceptance-contract.md)
-- [../product-to-delivery/references/native-agent-routing.md](../product-to-delivery/references/native-agent-routing.md)
+## 输入与边界
 
-## Preconditions
+- 接受用户指定的计划文件、任务列表或会话中的实施计划。读取相关仓库约定，明确目标、范围、依赖、验收方式和交付边界。
+- 不检查 PRD、plan、tasks 的审批状态，不要求特定文档格式、版本标签、scope assessment、Program/Goal 状态或 Project Profile。已有材料只按实施需要读取；不为启动实施补造治理文档。
+- 缺少局部技术细节时先查代码，选择符合现有契约的最小可逆方案。只有影响产品结果、权限、安全、不可逆操作或实质范围的歧义才询问用户；其余独立工作继续。
+- 如果没有可执行的计划，先从已有需求整理最小任务与验收清单；无法确定目标时，只询问缺少的关键信息。
+- 使用当前可用模型和执行工具。本技能不指定模型、推理档位、角色与模型的绑定，也不要求路由握手、Canary 或模型使用日志。
+- 不设置 subagent 总数、并发数、嵌套深度或每轮任务数量上限；按任务独立性、协调成本和实际运行环境能力调度。用户明确给出的预算和平台限制仍适用。
 
-Require all of:
+## 开始实施
 
-- `prd_status: APPROVED`;
-- `plan_status: PLAN_APPROVED` and matching PRD version;
-- `tasks_status: PLAN_APPROVED` and matching plan version;
-- a defined exact target, rollback path, gates, and completion criteria;
-- a validated `project-profile.json` declaring target components, protected resources, external effects, acceptance journeys, verification commands, and rollback actions;
-- a validated scope assessment and selected Goal boundary;
-- a passing Sol/Terra/Luna routing Canary, where an evidenced role-specific fallback on the current
-  model satisfies unavailable slots and Terra fallback includes three failed raw attempts.
+1. 检查实际代码和已有执行结果；Git 仓库中同时检查当前分支与工作树改动。保留用户及其他执行者的无关改动；不要仅凭任务文字假定接口或文件存在。
+2. 从计划提取当前可执行任务及其依赖，确认每个关键成果如何验证。沿用已有任务清单；规模小的工作直接执行，无需另建状态系统。
+3. 优先打通最早可运行的完整纵向路径，尽早发现入口、接口、真实数据和持久化之间的断点。先完成运行所必需的实现和安全检查，不等待无关的离线矩阵齐备。
+4. 当前工作树能安全承载任务时直接使用；只有并行写入、分支隔离或运行时资源冲突确有需要时，才使用独立 worktree、端口或浏览器上下文。
 
-Return `DELIVERY_NOT_READY` if any condition is missing. Do not repair approval metadata implicitly.
+## 实施循环
 
-## Start
+1. **选工作**：按依赖和风险选择可执行任务，优先解除关键路径阻塞。耦合紧密的工作保持同一负责人；稳定边界上的独立任务可以并行。
+2. **实现**：检查代码后完成最小完整成果，复用已有领域组件和契约，避免只为当前示例增加补丁、重复状态或旁路解释。
+3. **自检**：运行能证明本次行为的最小有效检查，查看实际输出和自己的 diff。行为变化时同步必要文档；按风险补充集成、回归、类型检查或构建。
+4. **集成**：主执行者核对委派结果、共享契约和实际变更，处理接线与边界问题。不能把子任务分别通过当作整体通过。
+5. **处理失败**：局部缺陷就地修复；证据推翻技术假设时调整受影响步骤并说明依据。仅在越过用户决策或授权边界时暂停相关动作。重试应有新的假设、输入、实现或环境变化。
+6. **验证成果**：检查实际请求的版本、入口、工作流、flags 和运行时身份，运行相关验收路径并读回结果。复用仍有效的证据，只补缺失或失效的检查。
+7. **报告并继续**：说明已完成成果、验证结果、剩余问题和下一步。只要还有安全且可执行的计划内工作，就继续推进，不等待例行进度反馈。
 
-1. Use the current visible Program task for a single Goal. For multiple Goals, keep Goal execution contexts internal by default and create another visible task only when the required model is unavailable on the native subagent surface. Record the exception as `VISIBLE_MODEL_CONTEXT_REQUIRED`. Do not set a token budget unless the user explicitly supplied one.
-2. Use a dedicated worktree and branch for the Goal. Allocate an isolated development port/browser context when runtime verification is required; do not claim another Goal's runtime as exact-target evidence.
-3. Run preflight: initialize and validate `project-profile.json`, then verify clean artifact revisions, repository target, worktree/branch, isolated runtime resources, rollback, verification commands, protected-resource boundaries, external-effect policies, program Agent budget, and absence of a second controller for this Goal. Define the runtime-provenance observations required for this target before any acceptance run; a configuration value or stored declaration is not runtime proof.
-4. Require the active Program Goal and validated `program-state.yaml`; register this Goal as a milestone before initializing its state.
-5. Initialize `delivery-state.yaml` from [assets/delivery-state-template.yaml](assets/delivery-state-template.yaml), pin the project Profile and artifact/scope revisions, and register every task, gate, checkpoint, Goal session, worktree, candidate manifest, progress denominator, and model-routing log before spawning work.
-6. When the current main agent is already Terra, it may implement directly. Otherwise, before
-   delegating implementation, debugging, local rework, or integration, make up to three sequential
-   attempts to create a persistent Terra implementation context with explicit
-   `model: "gpt-5.6-terra"`, no `agent_type`, and `fork_turns: "none"` or a positive limited-history
-   value. Each spawn message must include `route_class: terra_implementation` and be a no-write
-   `ROUTING HANDSHAKE ONLY` turn. Validate the original controller spawn call and the child runtime
-   model. A route-guard nonce is optional supplemental evidence, not a prerequisite. On a denied
-   spawn, missing raw evidence, model mismatch, hook mismatch, or unavailable route, quarantine and
-   discard that context before the next attempt. After all three attempts fail, continue in the
-   current model and record the attempts in `model-routing.jsonl`.
+任务级执行细节按需读取 [executor-micro-loop.md](references/executor-micro-loop.md)。无需在开始时加载全部参考文件。
 
-## Agent budget
+## 按需委派
 
-The program owns one cumulative budget across all Goals: normal target 8, soft limit 12, and a hard limit of 20 spawned child Agents. Maximum nesting depth is 1 and maximum parallel Goal sessions is 3.
+直接实现和委派均可；只在独立任务能从并行、专门调查或独立复核中获益时使用 subagent。
 
-- Reuse the same Terra implementer for local fixes and the same Luna verifier for routine evidence.
-- Do not create one Agent per task, verifier-of-verifier chains, or recursive orchestration.
-- At 12, stop spawning optional reviewers and consolidate remaining work.
-- At 20, reject every further spawn with `AGENT_BUDGET_EXHAUSTED`; do not reset the count per Goal or after an Agent exits.
+- 给出明确的成果、文件或职责所有权、相关依赖、约束和验证方式；告知执行者并非独自在仓库工作，不得回退他人修改。
+- 提供完成任务需要的上下文，不复制无关历史，也不把相互依赖的实现人为拆给多个执行者。
+- 尽量复用熟悉上下文的执行者。主执行者承担整合和最终验证责任。
+- 子智能体或工具不可用时，接管同一任务或改用可用路径；不为凑齐角色、模型或人数重试创建上下文。
+- 高风险变更或复杂契约适合独立复核；普通小改动无需固定的复核链。缺少独立复核时如实说明验证局限。
 
-## Delivery loop
+需要协调多个执行者时读取 [orchestration-contract.md](references/orchestration-contract.md)；需要派工说明时读取 [execution-packets.md](references/execution-packets.md)。
 
-1. Re-read Goal, approved revisions, repository state, and delivery state. Reconcile abandoned/running attempts before selecting work.
-2. Compute the ready queue from dependencies and gates; do not trust task ordering in prose.
-3. Open a bounded execution window using [references/executor-micro-loop.md](references/executor-micro-loop.md): select 1–3 ready tasks whose write scopes and consumed contracts do not conflict. Prefer one owner for coupled vertical work over artificial frontend/backend parallelism; three tasks is a maximum, not a quota.
-4. Implement directly or reuse/spawn the preferred executor with explicit file/responsibility
-   ownership and available program budget. Prefer the verified persistent `gpt-5.6-terra` context;
-   after three failed raw switch attempts, the current main agent continues under
-   `terra_route_fallback`. Do not replace Terra with a differently named child context or assume a
-   role-pinned context proves the explicit model won.
-5. Give each executor only the current execution packet: global MUST/FORBIDDEN IDs, task, consumed contract revisions, relevant prior evidence, write scope, verification, and escalation rules.
-6. Require the executor to inspect actual code before editing, implement the smallest complete task outcome, run focused checks, inspect its diff, and return [assets/handoff-template.yaml](assets/handoff-template.yaml).
-7. Reject handoffs that omit artifact revisions, actual verification output, deviations, or remaining risk.
-8. Prefer an independent `gpt-5.6-luna` context for routine deterministic checks; when Luna is not
-   exposed, use the current model under `luna_route_fallback`. Prefer an independent
-   `gpt-5.6-terra` context for browser/runtime/final acceptance; after three failed raw Terra route
-   attempts, use `terra_route_fallback`, with final acceptance in a fresh read-only context outside
-   the implementation threads. Every browser operation uses Ego Lite `ego-browser` exclusively.
-   Sol escalation likewise uses `sol_route_fallback` when unavailable.
-9. Route results:
-   - model call/spawn/selection failure → quarantine only that attempt, record raw failure evidence,
-     and continue the same task on another available model through the applicable audited fallback;
-   - local failure → same executor or debugger;
-   - cross-module integration failure → integration executor;
-   - plan contradiction → pause affected tasks and invoke `$review-delivery-gate` with a Sol escalation packet; if Sol is unavailable, keep the current model and attach `sol_route_fallback` evidence;
-   - product conflict → stop affected delivery and request user decision.
-10. At each gate invoke `$review-delivery-gate` with exact evidence. Never let task completion implicitly pass a gate. Enforce every external-effect and protected-resource rule from the project Profile. A runtime target must have accepted provenance for the same candidate: preflight/launch, observed process or executor, build identity, target probe, and cleanup when applicable.
-11. When an independently runnable 阶段真实用户旅程 or planned stage is complete, run the checkpoint contract: risk-appropriate verification, diff/protected-data checks, commit only owned files, push the Goal branch, then issue a progress report with the commit SHA and four fixed denominators. A checkpoint is not delivered if commit or push failed.
-12. Close each execution window with its routed outcome and next action. Report checkpoints without treating routine feedback as an approval gate; when safe work remains, recompute the ready queue and continue.
-13. Update state after every turn, execution window, attempt, review, gate, checkpoint, revision, and invalidation. Append routing records through plugin-root `scripts/append_routing_event.py --log <model-routing.jsonl> --event <event.json>` so an invalid or unknown event cannot mutate the durable log. Preserve history; do not overwrite failed evidence. Classify evidence as `draft`, `candidate`, `accepted`, `invalidated`, or `superseded`; record the invalidator and replacement when evidence can no longer support a gate.
-14. Continue until all blocking requirements reach `Verified` on the exact target and independent
-    Terra or audited Terra-fallback final acceptance passes on a clean commit, or an allowed Sol
-    escalation is resolved.
+## 验证与恢复
 
-## Delegated implementation route
+- 以计划约定的成果为准。旧版、mock、fallback 或相邻入口的结果不能代替实际请求目标的证据。
+- 有 UI 验收时读取 [browser-acceptance-contract.md](references/browser-acceptance-contract.md)，按项目适用的 Ego Lite `ego-browser` 约定执行；没有 UI 改动时不增加浏览器流程。
+- 外部写入、部署、付费调用和破坏性操作遵守现有授权边界；计划描述了操作，不等于已经获得执行权限。
+- 长任务或可能中断的任务只记录恢复需要的信息：目标与计划位置、已完成成果、当前负责人、证据、未解问题和下一步。优先复用已有记录；无需逐轮写状态或固定 schema。见 [state-machine.md](references/state-machine.md)。
+- 恢复时检查代码、diff、实际存活的执行者和运行目标，避免重复派工；计划或代码变化后只重新判断受影响的实现和证据。
+- 用户缩小范围时，明确记录被排除项，按剩余范围完成；不把用户排除的工作当作延期或阻塞。
+- 检查不可执行时说明具体原因及未验证的声明，继续可独立完成的工作。无法取得必要权限或关键用户决定时，报告可供决策的具体阻塞。
 
-Use this exact first-turn shape whenever code work is delegated:
+复杂验证读取 [verification-loop.md](references/verification-loop.md)；决策边界读取 [escalation-loop.md](references/escalation-loop.md)。
 
-```text
-task_name: terra_implementation
-model: gpt-5.6-terra
-reasoning_effort: high
-fork_turns: none
-agent_type: omitted
-message:
-  route_class: terra_implementation
-  ROUTING HANDSHAKE ONLY
-```
+## 完成与交付
 
-The raw controller rollout must contain the matching native `spawn_agent` call, and the child
-rollout must contain the requested `turn_context.payload.model`. These are the authoritative route
-proof. When the optional native hook surface is active, the route guard also rejects an
-implicit/wrong model, full-history fork, conflicting `agent_type`, or execution packet on the first
-turn, records permission inheritance, and injects either:
+完成意味着：当前范围内的计划成果已实现并集成，关键验收已在正确目标验证，已检查 diff，且没有未处理的阻塞缺陷。无法验证的成果不能描述为已验证完成。
 
-- `SOL_TERRA_ROUTE_VERIFIED nonce=...` — preserve the echoed nonce as supplemental evidence;
-- `SOL_TERRA_ROUTE_MISMATCH nonce=...` — quarantine and discard the context, then continue in the
-  current main context with the model already in use.
+交付报告包含实际改动及文件、执行过的验证、必要的计划调整和剩余风险。按用户要求区分本地实现、已提交、已推送、已合并和已部署；不要把本地通过描述为上线完成。
 
-A denied spawn, missing raw route evidence, or runtime model mismatch fails that attempt. A missing
-nonce alone does not. Retry until three total attempts have failed, without parallel handshakes or
-an unbounded loop. Then append an execution record with
-`routing_surface: "main_agent"`, `model_selection_scope: "current_context"`,
-`allowed_reason: "terra_route_fallback"`, the actual current model, and an ordered
-`fallback_attempts` list containing three distinct Terra spawn identities and normalized failure
-reasons. Runtime evidence must still prove every spawn attempt and the model that actually
-performed each fallback execution turn.
+提交、推送、合并、部署和复盘按用户请求及仓库约定执行。本技能不将它们统一设为每阶段必做动作，也不要求完成收据、Token 统计或固定进度分母。需要阶段交付时读取 [checkpoint-contract.md](references/checkpoint-contract.md)。
 
-When the route guard exposes permission changes, treat them as context-creation state and create a
-new handshake context after a change. Do not synthesize permission fields on runtimes that do not
-expose them. Reuse the verified Terra context while its model, Goal, and worktree remain unchanged.
-
-## Recovery and persistence
-
-- On continuation, inspect live agents before declaring an attempt abandoned.
-- Reconcile repository changes with recorded attempt/worktree ownership.
-- If artifact revisions changed, pause and run invalidation analysis before resuming.
-- If a pre-existing governed delivery has a missing or empty `model-routing.jsonl`, do not
-  grandfather it, copy model names from receipts, or weaken the completion gate. Reconstruct a
-  candidate JSONL only from durable routing-event records, then run plugin-root
-  `scripts/recover_model_routing.py --log <model-routing.jsonl> --source <recovery.jsonl>
-  --completion-ready`. The recovery command re-reads raw rollout evidence and atomically replaces
-  only an empty log. A successful recovery changes the routing-log digest: preserve the former
-  receipt as superseded history and issue a new completion receipt on the unchanged candidate.
-  Missing or ambiguous raw evidence remains fail-closed and requires rerunning the affected
-  Canary, handshake, execution reconciliation, or independent final acceptance turn.
-- If the Goal remains active and safe work remains, continue; do not stop at a narrative checkpoint.
-- Mark blocked only after the applicable Goal policy and repeated-blocker threshold are satisfied.
-- Completion-administration gaps are not eligible blockers. A missing completion receipt, routing
-  record, preferred role model, or per-turn transition capability keeps the runtime Goal active at
-  the verified pre-terminal state. Use the documented current-model Canary fallback or rerun the
-  missing same-candidate evidence; do not call the runtime Goal `blocked` transition.
-- A model invocation failure is likewise not eligible. Another available/current model must take
-  over and finish the original work under audited fallback; do not stop after merely recording the
-  failed invocation.
-
-## Completion
-
-For a multi-Goal Program, mark this milestone `GOAL_TARGET_VERIFIED` only after the exact clean commit, required 阶段真实用户旅程, every checkpoint, model routing, candidate evidence, and fixed progress denominators validate. Do not call the runtime Goal completion tool.
-
-Only the Program controller may mark the runtime Program Goal complete. Before the terminal Goal transition, collect and persist a completion telemetry snapshot: observed token/time totals by model and stage, source paths, and explicit `unavailable` fields. Use `scripts/collect_delivery_telemetry.py --completion-snapshot --output <snapshot>` when rollout telemetry is available; never estimate missing model usage. Record that snapshot in `delivery-state.yaml` before changing the runtime Goal state.
-
-Immediately after the snapshot and before the terminal transition, keep the Goal at `GOAL_TARGET_VERIFIED` and the Program at `PROGRAM_TARGET_VERIFIED`. Run `scripts/validate_completion_gate.py` from the plugin root with `--receipt <completion-receipt.json>`, the project Profile, routing log, Goal delivery state, candidate evidence, and Program state; include the integration manifest for a multi-Goal Program. The command writes the receipt atomically only after the raw rollout, Canary, transition, handshake, runtime provenance, evidence lifecycle, Profile and completion telemetry all validate. Re-run `scripts/validate_completion_receipt.py <completion-receipt.json>` immediately before completion to prove no input changed. A declared status, model name, boolean, or stale receipt never substitutes for this transaction.
-
-After receipt revalidation, record its path and digest in both states, transition them to `COMPLETE`, and only then may the Program controller mark the runtime Program Goal complete. Preserve the receipt and invoke `$goal-retrospective`. Provide the approved artifacts, all Goal and integration evidence, accepted candidate identity, routing and telemetry records, invalid runs, final acceptance, and the completion receipt. The retrospective is a post-completion audit and cannot substitute for this gate or change the recorded Goal status. If the document cannot be written, report `RETROSPECTIVE_PENDING` with the missing evidence or recovery action.
+已有运行时 Goal 时遵守其完成规则；不因本技能名称自动创建 Goal 或 Program。现存治理模板与校验脚本仅供明确需要兼容旧流程的调用方使用，不属于本技能默认启动或完成条件；见 [project-profile-contract.md](references/project-profile-contract.md)。

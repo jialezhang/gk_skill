@@ -1,3 +1,5 @@
+# Legacy governed workflow only; not a goal-driven-delivery startup requirement.
+# See references/project-profile-contract.md before using this compatibility schema.
 schema_version: "1.4"
 delivery_id: ""
 status: DELIVERY_ACTIVE

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate same-candidate coverage and independent Terra or audited fallback acceptance."""
+"""Validate legacy governed candidate evidence; not used by standalone implementation."""
 
 from __future__ import annotations
 

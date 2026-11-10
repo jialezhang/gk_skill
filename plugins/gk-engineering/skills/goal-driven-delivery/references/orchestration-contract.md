@@ -1,71 +1,23 @@
 # Orchestration Contract
 
-## Single runtime owner
+## Ownership and scheduling
 
-The program controller owns cross-Goal dependencies, cumulative Agent budget, and integration readiness. Each Terra Goal controller owns only its Goal's live state. Spec Kit artifacts are durable baselines, not a second scheduler. Revise PRDs or plans through their owning stage, preferring Sol and otherwise using the current model under `sol_route_fallback`; do not dispatch implementation while a revision is active.
+The main executor owns dependency scheduling, shared-contract decisions, integration, and the final result. Delegate complete outcomes with explicit file or responsibility ownership. Tell each executor it is not alone in the codebase: preserve others' edits and adapt to concurrent changes.
 
-## Role routing
+Choose direct work or delegation by expected benefit. Parallel work needs satisfied dependencies, stable shared contracts, compatible write scopes, and isolated runtime resources where necessary. Keep tightly coupled vertical work with one owner. Serialize changes to shared files or agree their ownership before writing.
 
-| Work | Default role | Default model/effort |
-| --- | --- | --- |
-| Runtime scheduling and integration | `terra_delivery` | prefer `gpt-5.6-terra`; audited current-model fallback after three raw failures |
-| Frontend implementation | `frontend_executor` | prefer `gpt-5.6-terra`; audited current-model fallback after three raw failures |
-| Backend implementation | `backend_executor` | prefer `gpt-5.6-terra`; audited current-model fallback after three raw failures |
-| Data/migration implementation | `data_executor` | prefer `gpt-5.6-terra`; audited current-model fallback after three raw failures |
-| Focused debugging | `debugger` | prefer `gpt-5.6-terra`; audited current-model fallback after three raw failures |
-| Deterministic test/build/checklist execution | `luna_verifier` | prefer `gpt-5.6-luna`; otherwise `luna_route_fallback` |
-| Browser, lifecycle, external-effect, and stage journey acceptance | `terra_acceptance` using Ego Lite `ego-browser` for every browser operation | prefer `gpt-5.6-terra`; otherwise audited fallback after three raw failures |
-| Final exact-target acceptance | `terra_final_acceptance` | prefer `gpt-5.6-terra`; otherwise fresh independent audited fallback reviewer |
-| Plan/architecture/security escalation | planning reviewer | prefer `gpt-5.6-sol`; otherwise current model under `sol_route_fallback` |
-
-Model identity is a runtime contract. Pass the explicit preferred model when the surface supports it
-and verify observed metadata; a role name is not evidence. Raw native spawn arguments plus child
-runtime model are authoritative, while route-guard nonce evidence is optional.
-
-All browser acceptance uses the exclusive Ego Lite contract in [browser-acceptance-contract.md](browser-acceptance-contract.md); the model decides the verdict, while `ego-browser` owns the browser interaction and evidence capture.
-
-Every new model context starts with a no-write routing handshake. Do not send repository-write
-authority or the execution packet until runtime metadata proves the requested model. A mismatch
-invalidates the delegated turn and quarantines its output as diagnostic only. For
-implementation-class work, discard the failed context and let the current main agent continue with
-its existing model under `terra_route_fallback` only after three sequential handshake attempts
-have failed.
-
-## Program budget
-
-Count every spawned child Agent cumulatively across all Goal sessions: target 8, soft limit 12, hard limit 20. Limit nesting to one level and active Goal sessions to three. Completed or failed Agents still count toward the cumulative total. Only the program controller may allocate new budget.
+This skill assigns no model, reasoning level, agent quota, concurrency ceiling, nesting depth, or fixed batch size. Respect actual runtime capacity and explicit user budgets. Reuse useful contexts; add workers only when their work is independent enough to justify coordination. If delegation fails, continue the same task directly or through an available executor.
 
 ## Executor autonomy
 
-Executors may reuse an equivalent helper/type, adjust local placement, reorder steps within one task, change test mechanics, and make reversible internal changes that preserve contracts. Record material deviations.
+Executors may reuse existing helpers, adjust file placement, reorder local steps, and repair implementation details while preserving the requested outcome and public contracts. They inspect code, implement, self-check, review their diff, and return results without approval for routine reversible choices.
 
-Executors may not silently change approved architecture, public contracts, product behavior, safety, data ownership, task scope, persistence, runtime ownership, or acceptance.
+Changes to user-visible scope, authoritative data ownership, public compatibility, safety, destructive actions, or external effects require the appropriate existing authority. Report evidence and options to the main executor instead of silently changing these boundaries.
 
-## Escalation packet
+## Integration and recovery
 
-Plan conflicts must include:
+Review actual changes and test outputs rather than accepting a summary alone. Integrate dependent results in order and verify the combined boundary. A material contract change invalidates only the work and evidence that consumed it; preserve unrelated valid results.
 
-```yaml
-escalation_id:
-affected_task:
-plan_version:
-failed_assumption_or_decision:
-observed_evidence: []
-impact_on_current_task:
-impact_on_downstream_tasks: []
-options_considered: []
-reversible_changes_already_made: []
-recommended_review:
-```
+Before reassigning interrupted work, inspect live agents and the current diff. Avoid duplicate owners. If an executor stops responding, reconcile its changes before continuing locally or assigning a replacement.
 
-## Revision invalidation
-
-When a planning revision changes a consumed contract, mark affected pending and completed-but-unverified attempts `stale`, record the new plan revision, and rerun only the evidence invalidated by the change. Sol fallback changes only the model route, not the invalidation rules. Do not erase prior evidence.
-
-## Retry policy
-
-Retry only after identifying a changed hypothesis, input, implementation, or environment. Repeating the same failing attempt is not progress. Escalate after the plan's threshold or when the failure crosses an authority boundary.
-
-## Parallelism
-
-Parallelize only when dependencies are satisfied, contracts are stable, worktrees/write scopes do not overlap, development ports are isolated, and integration ordering is explicit. The program controller integrates results; executors do not negotiate shared contracts independently.
+Keep coordination proportional to the work. Do not add agents, review chains, state fields, or new rules to compensate for an unexamined failure; identify the broken invariant and repair its owner or data flow.

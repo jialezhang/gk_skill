@@ -392,34 +392,6 @@ class ModelRoutingPolicyTests(unittest.TestCase):
 
 
 class DeliveryGovernanceTextTests(unittest.TestCase):
-    def test_delivery_uses_a_bounded_autonomous_executor_micro_loop(self) -> None:
-        delivery = (SKILL_ROOT / "goal-driven-delivery" / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
-        loop = (
-            SKILL_ROOT
-            / "goal-driven-delivery"
-            / "references"
-            / "executor-micro-loop.md"
-        ).read_text(encoding="utf-8")
-        packets = (
-            SKILL_ROOT
-            / "goal-driven-delivery"
-            / "references"
-            / "execution-packets.md"
-        ).read_text(encoding="utf-8")
-
-        self.assertIn("references/executor-micro-loop.md", delivery)
-        for required in (
-            "1–3",
-            "ready queue",
-            "non-overlapping write scopes",
-            "Do not wait for routine human feedback",
-            "product-level conflict",
-        ):
-            self.assertIn(required, loop)
-        self.assertIn("execution window ID", packets)
-
     def test_estimation_contract_prevents_agentic_tail_double_counting(self) -> None:
         sizing = (
             SKILL_ROOT / "assess-goal-scope" / "references" / "sizing-contract.md"
@@ -471,7 +443,6 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("Do not invoke `assess-goal-scope`", routing)
         self.assertIn("Do not invoke `create-implementation-plan`", routing)
-        self.assertIn("Do not invoke `goal-driven-delivery`", routing)
         self.assertIn("reclassify the task before continuing", routing)
 
     def test_controller_requires_scope_decision_before_plan(self) -> None:
@@ -479,11 +450,6 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
         self.assertIn("$assess-goal-scope", text)
         self.assertIn("240", text)
         self.assertIn("timeout_default_single", text)
-
-    def test_delivery_has_agent_budget_and_checkpoint_contract(self) -> None:
-        text = (SKILL_ROOT / "goal-driven-delivery" / "SKILL.md").read_text(encoding="utf-8")
-        for required in ("hard limit of 20", "model-routing.jsonl", "commit", "push", "progress report"):
-            self.assertIn(required, text)
 
     def test_final_acceptance_routes_to_independent_terra(self) -> None:
         text = (SKILL_ROOT / "review-delivery-gate" / "SKILL.md").read_text(encoding="utf-8")
@@ -522,7 +488,6 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
             "create-product-prd/SKILL.md",
             "assess-goal-scope/SKILL.md",
             "create-implementation-plan/SKILL.md",
-            "goal-driven-delivery/SKILL.md",
         ):
             text = (SKILL_ROOT / relative).read_text(encoding="utf-8")
             self.assertIn("sol_route_fallback", text, relative)
@@ -532,12 +497,6 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
         controller = (SKILL_ROOT / "product-to-delivery" / "SKILL.md").read_text(
             encoding="utf-8"
         )
-        delivery = (SKILL_ROOT / "goal-driven-delivery" / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
-        state_machine = (
-            SKILL_ROOT / "goal-driven-delivery" / "references" / "state-machine.md"
-        ).read_text(encoding="utf-8")
         routing = (
             SKILL_ROOT
             / "product-to-delivery"
@@ -545,7 +504,7 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
             / "model-routing-contract.md"
         ).read_text(encoding="utf-8")
 
-        for text in (controller, delivery, state_machine, routing):
+        for text in (controller, routing):
             self.assertIn("missing completion receipt", text)
             self.assertIn("runtime Goal active", text)
         self.assertIn("per-turn model selection", routing)
@@ -555,9 +514,6 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
         controller = (SKILL_ROOT / "product-to-delivery" / "SKILL.md").read_text(
             encoding="utf-8"
         )
-        delivery = (SKILL_ROOT / "goal-driven-delivery" / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
         routing = (
             SKILL_ROOT
             / "product-to-delivery"
@@ -565,7 +521,7 @@ class DeliveryGovernanceTextTests(unittest.TestCase):
             / "model-routing-contract.md"
         ).read_text(encoding="utf-8")
 
-        for text in (controller, delivery, routing):
+        for text in (controller, routing):
             self.assertIn("same task", text)
             self.assertIn("another available model", text)
             self.assertIn("continue", text)
@@ -858,16 +814,11 @@ class GoalRetrospectivePolicyTests(unittest.TestCase):
         controller = (SKILL_ROOT / "product-to-delivery" / "SKILL.md").read_text(
             encoding="utf-8"
         )
-        delivery = (SKILL_ROOT / "goal-driven-delivery" / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
         completion_index = controller.index("marked complete")
         retrospective_index = controller.index("Invoke `$goal-retrospective`")
         self.assertLess(completion_index, retrospective_index)
         self.assertIn("completion receipt", controller)
         self.assertIn("never as acceptance evidence", controller)
-        self.assertIn("invoke `$goal-retrospective`", delivery)
-        self.assertIn("post-completion audit", delivery)
 
     def test_lifecycle_keeps_retrospective_outside_terminal_state(self) -> None:
         lifecycle = (

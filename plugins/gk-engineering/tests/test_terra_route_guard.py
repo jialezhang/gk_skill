@@ -54,6 +54,26 @@ def spawn_payload(**tool_input: object) -> dict[str, object]:
 
 
 class TerraRouteGuardTests(unittest.TestCase):
+    def test_ordinary_implementation_roles_do_not_require_a_model_route(self) -> None:
+        for role in (
+            "executor", "debugger", "build-fixer", "code-simplifier", "team-executor", "worker"
+        ):
+            for model in (None, "gpt-5.4"):
+                with self.subTest(role=role, model=model), tempfile.TemporaryDirectory() as tmp:
+                    state = Path(tmp) / "state.sqlite"
+                    tool_input = {
+                        "task_name": "implement_plan",
+                        "agent_type": role,
+                        "fork_turns": "all",
+                        "message": "Implement the assigned outcome and run focused checks.",
+                    }
+                    if model is not None:
+                        tool_input["model"] = model
+                    result = run_hook({**spawn_payload(), "tool_input": tool_input}, state)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertFalse(state.exists())
+
     def test_native_spawn_agent_tool_name_is_intercepted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = run_hook(spawn_payload(), Path(tmp) / "state.sqlite")
@@ -208,6 +228,27 @@ class TerraRouteGuardTests(unittest.TestCase):
         self.assertIn(f"nonce={nonce}", start_context)
         self.assertIn("permission_mode=bypassPermissions", start_context)
 
+    def test_role_agent_does_not_consume_a_pending_legacy_route(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.sqlite"
+            run_hook(spawn_payload(), state)
+            result = run_hook(
+                {
+                    "session_id": "session-1",
+                    "hook_event_name": "SubagentStart",
+                    "model": "gpt-5.4",
+                    "agent_id": "ordinary-executor",
+                    "agent_type": "executor",
+                },
+                state,
+            )
+            self.assertEqual(result.stdout, "")
+            with sqlite3.connect(state) as connection:
+                self.assertEqual(
+                    connection.execute("SELECT status FROM pending_routes").fetchall(),
+                    [("pending",)],
+                )
+
     def test_start_quarantines_model_or_permission_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "state.sqlite"
@@ -220,7 +261,7 @@ class TerraRouteGuardTests(unittest.TestCase):
                     "permission_mode": "default",
                     "model": "gpt-5.4",
                     "agent_id": "agent-wrong",
-                    "agent_type": "team-executor",
+                    "agent_type": "default",
                 },
                 state,
             )

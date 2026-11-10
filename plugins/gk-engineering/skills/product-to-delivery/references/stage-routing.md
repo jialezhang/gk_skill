@@ -43,7 +43,7 @@
 - Do not infer `PRD_NOT_REQUIRED` from silence, task size, or the absence of a Spec Kit feature.
 - Do not invoke `assess-goal-scope` from the technical-change lane.
 - Do not invoke `create-implementation-plan` from the technical-change lane.
-- Do not invoke `goal-driven-delivery` from the technical-change lane; those skills validate a governed PRD/plan lifecycle.
+- An available technical-change implementation plan may use standalone `goal-driven-delivery`; it does not validate a governed PRD/plan lifecycle or require governed state artifacts.
 - Keep technical-change planning lightweight and proportionate: pin the objective, constraints, affected boundary, acceptance checks, and rollback when relevant, then inspect, edit, test, and verify directly.
 - If implementation evidence reveals a user-visible outcome, public-contract, safety/compliance, data-ownership, release-scope, or significant-cost change, stop the technical-change lane and reclassify the task before continuing.
 - Do not generate a governed plan from an unapproved PRD.

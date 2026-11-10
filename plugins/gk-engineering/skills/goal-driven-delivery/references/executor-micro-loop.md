@@ -1,46 +1,21 @@
-# Bounded Executor Micro-loop
+# Executor Micro-loop
 
-This loop is the task-level execution rhythm inside the Goal controller. It does not replace the
-ready queue, delivery state machine, gates, checkpoint contract, or completion transaction.
+## Choose the next outcome
 
-## Open an execution window
+Use the dependency-ready queue in the plan or current task list. Prefer work that unlocks the critical path or proves a runnable vertical slice. Select a practical amount of work without a fixed task count; parallel assignments need non-overlapping write scopes or explicit shared-file coordination.
 
-1. Reconcile the current Goal state and compute the ready queue from dependencies and gates.
-2. Select 1–3 tasks whose consumed contracts are current and which have non-overlapping write scopes.
-   One coupled vertical task is better than several artificially split tasks.
-3. Record the execution window ID, selected task IDs, start time, and expected outcome in
-   `delivery-state.yaml` before assignment.
-4. Issue one revision-pinned execution packet per selected task. Selection never follows prose
-   ordering merely to fill the window, and three tasks is a maximum rather than a quota.
+## Implement and check
 
-## Execute each task
+1. Inspect actual code, interfaces, and current changes.
+2. Implement the smallest complete outcome while preserving the requested contracts.
+3. Run focused checks and inspect actual output and the owned diff.
+4. Return changed files, results, deviations, unresolved defects, and the next useful action.
+5. Integrate with dependent work and verify the shared boundary.
 
-For every task in the window:
+Routine local repair stays with the current executor when that preserves useful context. Retry only after a changed hypothesis, input, implementation, or environment. A product-level conflict or missing authority pauses the affected action; unrelated safe work continues.
 
-1. mark it `assigned`, then `in_progress`, through the controller;
-2. inspect the actual code and current diff before editing;
-3. implement the smallest complete outcome that preserves approved contracts;
-4. run the focused self-checks required by the impact map;
-5. inspect the owned diff and protected-resource boundaries;
-6. return the structured handoff with raw verification output, deviations, and remaining risk;
-7. let the controller route the result and update task, attempt, evidence, and gate state.
+## Report and continue
 
-Executors may adjust reversible local mechanics. A local failure returns to the same executor or
-debugger with a changed hypothesis. A plan contradiction becomes a Sol escalation packet. A
-product-level conflict is the point at which affected work stops for a user decision.
+Report meaningful outcomes, failures that change the approach, and material blockers. Do not wait for routine human feedback when safe work remains. Recompute dependencies after integration, a plan adjustment, or a failed assumption, then continue.
 
-## Close and continue
-
-Close the window when every selected task has reached a routed outcome, or when a genuine blocker
-prevents further safe work. Record the close time and exactly one next action:
-
-- `continue` — recompute the ready queue and open the next bounded window;
-- `escalate` — pause affected work while the planning authority resolves a contract conflict;
-- `complete` — no implementation work remains and the Goal proceeds to its remaining gates;
-- `blocked` — an external or product blocker satisfies the blocking policy.
-
-If the window completes an independently runnable vertical slice or planned stage, run the
-checkpoint contract and report its evidence. Do not wait for routine human feedback after a window
-or checkpoint when safe in-scope work remains. A progress report is an observation boundary, not
-an approval gate. User input is required only where the approval, product, authority, destructive
-action, or external-effect contracts explicitly require it.
+An execution window is simply a useful chunk of work. It needs no registered window ID, state transition ceremony, or fixed handoff format. Keep enough notes to recover a long task without duplicating implementation or verification.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the required top-level contract of delivery-state.yaml."""
+"""Validate legacy governed delivery state; not used by standalone implementation."""
 
 from __future__ import annotations
 

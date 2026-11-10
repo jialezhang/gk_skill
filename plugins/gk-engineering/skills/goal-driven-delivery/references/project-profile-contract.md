@@ -1,37 +1,27 @@
-# Project Profile Contract
+# Project Facts and Legacy Governance Compatibility
 
-`project-profile.json` 是项目特有事实进入通用交付流程的唯一声明边界。核心状态机、验证器和完成门禁不得硬编码业务领域、技术栈、端口、数据目录、供应商或部署工具。
+## Use project facts without creating a prerequisite
 
-从 `assets/project-profile-template.json` 初始化，并在交付 preflight 运行：
+Read relevant repository configuration, environment instructions, and any existing Project Profile to identify:
 
-```bash
-python3 scripts/validate_project_profile.py <project-profile.json>
-```
+- target components, entry points, flags, and runtime identity;
+- protected files/data and applicable recovery actions;
+- external effects, existing permission, limits, and stop conditions;
+- acceptance journeys and available verification commands.
 
-## 通用对象
+Record missing facts only where the implementation needs them. A separate `project-profile.json`, schema validation, or profile hash is not required for ordinary execution. A declaration never grants permission to mutate external systems or proves what runtime actually ran.
 
-- `target_components`：待验证组件及其身份要求和运行时探针；
-- `protected_resources`：需要写门禁、备份和回滚的文件、数据库、队列或外部状态；
-- `external_effects`：会影响工作区之外系统、人员、预算或真实数据的动作；
-- `acceptance_journeys`：声明、目标组件和可执行旅程的映射；
-- `verification_commands`：项目实际提供的 `fast`、`change`、`full` 检查；
-- `rollback_actions`：受保护资源和变更的可执行恢复动作。
+## Existing governed callers
 
-ID 和 `kind` 都是开放字符串；插件只验证引用完整性和安全不变量，不维护某个项目的枚举。
+Older `product-to-delivery`, integration, and completion workflows still consume the structured JSON/YAML templates and validators stored in this skill. Those helpers preserve their legacy schemas for compatibility. They are not the default implementation workflow.
 
-## 外部副作用
+Use them only when the caller explicitly needs the old governed artifacts. Their approval fields, routing checks, agent budgets, receipts, and telemetry must not be imported into a standalone `goal-driven-delivery` invocation. Do not run these helpers just to start or finish ordinary implementation:
 
-每项外部副作用只能使用以下策略之一：
+- `assets/delivery-state-template.yaml` and `scripts/validate_delivery_state.py`;
+- `assets/project-profile-template.json` and plugin-root `scripts/validate_project_profile.py`;
+- legacy candidate/baseline/impact/evidence-index JSON templates and `scripts/validate_candidate_evidence.py`;
+- plugin-root routing, telemetry, and completion-receipt validators.
 
-- `forbidden`：当前交付不得执行；
-- `sandboxed`：仅在隔离目标执行，并保留隔离身份和结果证据；
-- `authorized`：已有明确授权，必须记录授权来源、限制和验证证据；
-- `not_applicable`：旅程不会触发该类副作用。
+If an outer workflow still requires additional administration, distinguish that caller's requirements from the implementation result. Report actual verified outcomes without falsely claiming that its governed Program or publication step is complete. Do not automatically invoke another governance skill to supply missing metadata.
 
-具体 effect ID 可以表示付款、通知、第三方写入、设备动作、生成服务调用或任何其他项目行为。通用核心不解释其业务含义。
-
-## 受保护资源
-
-每个受保护资源必须声明定位方式、写门禁、备份动作和回滚动作。Profile 只授权控制流程，不等于授权执行真实写入；实际执行仍服从用户许可和项目自身安全规则。
-
-Profile 发生变化时，候选冻结失效；控制器必须重新计算影响、重验证相关证据并重新签发完成收据。
+For ordinary evidence tracking, use [candidate-evidence-contract.md](candidate-evidence-contract.md).

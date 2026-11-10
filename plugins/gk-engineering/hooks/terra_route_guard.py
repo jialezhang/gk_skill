@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard delegated implementation routing without restricting the main agent."""
+"""Guard explicitly requested legacy Terra routes without constraining ordinary agents."""
 
 from __future__ import annotations
 
@@ -18,14 +18,6 @@ NATIVE_AGENT_TOOL_NAMES = {"Agent", "spawn_agent", "collaboration.spawn_agent"}
 ROUTE_CLASS_MARKER = "route_class: terra_implementation"
 HANDSHAKE_MARKER = "ROUTING HANDSHAKE ONLY"
 PENDING_TTL_SECONDS = 60
-IMPLEMENTATION_AGENT_TYPES = {
-    "build-fixer",
-    "code-simplifier",
-    "debugger",
-    "executor",
-    "team-executor",
-    "worker",
-}
 
 
 def now() -> str:
@@ -128,12 +120,7 @@ def hook_error(event: object, error: Exception) -> dict[str, object]:
 def implementation_route(tool_input: dict[str, Any]) -> bool:
     message = str(tool_input.get("message") or "")
     task_name = str(tool_input.get("task_name") or "")
-    agent_type = str(tool_input.get("agent_type") or "")
-    return (
-        ROUTE_CLASS_MARKER in message
-        or task_name.startswith("terra_")
-        or agent_type in IMPLEMENTATION_AGENT_TYPES
-    )
+    return ROUTE_CLASS_MARKER in message or task_name.startswith("terra_")
 
 
 def valid_fork_turns(value: object) -> bool:
@@ -228,7 +215,9 @@ def handle_pre_tool_use(payload: dict[str, Any]) -> None:
 
 def handle_subagent_start(payload: dict[str, Any]) -> None:
     agent_type = str(payload.get("agent_type") or "")
-    if agent_type not in {"", "default"} and agent_type not in IMPLEMENTATION_AGENT_TYPES:
+    # Explicit legacy handshakes omit agent_type. Role-based agents belong to
+    # ordinary execution and must not consume another route's pending handshake.
+    if agent_type not in {"", "default"}:
         return
     session_id = str(payload.get("session_id") or "")
     with connect() as connection:

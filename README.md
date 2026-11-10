@@ -1,6 +1,10 @@
 # GK Engineering — Sol–Terra Spec-Driven Delivery Toolkit
 
-An installable Codex plugin and Spec Kit customization for this lifecycle:
+An installable Codex plugin with standalone plan execution and an optional Spec Kit governed lifecycle.
+
+已有实施计划时可直接调用 `$goal-driven-delivery`：读取计划和代码，按依赖实施、集成与验证，持续完成当前范围。它不要求前置文档的审批状态、指定模型、Agent 数量上限或 Program 状态文件。状态记录和参考材料按需使用；提交、推送和部署按实际请求执行。
+
+The optional governed lifecycle remains available through `$product-to-delivery`:
 
 ```text
 request with no approved PRD
@@ -26,7 +30,7 @@ request with no approved PRD
 The toolkit keeps the two control planes separate:
 
 - Spec Kit owns durable artifacts: `spec.md`, `plan.md`, `tasks.md`, approvals, and traceability.
-- Codex owns live execution: one controller per Goal, a program-level dependency/Agent budget, isolated worktrees/sessions, retries, integration, and completion.
+- Codex owns live execution: dependency scheduling, scoped ownership, runtime isolation when needed, retries, integration, and verification. The optional governed controller maintains its own Program administration.
 
 It does not replace the existing `grill-me` skill. The PRD skill consumes the completed conversation or a discovery artifact. The implementation-plan skill is a new, standalone toolkit skill whose planning method is based on the custom planning work in [`jialezhang/skill`](https://github.com/jialezhang/skill/tree/main).
 
@@ -74,8 +78,9 @@ $assess-goal-scope
 
 $create-implementation-plan
 
-# After reviewing and explicitly approving plan.md and tasks.md:
+# Execute an available implementation plan directly:
 $goal-driven-delivery
+Use /absolute/path/to/plan.md. Implement and verify the requested scope.
 
 # After the governed Program Goal completes, the controller invokes this automatically:
 $goal-retrospective
@@ -84,6 +89,10 @@ $goal-retrospective
 `$product-to-delivery` is the convenience controller. When no approved PRD exists and the request can remain a technical change, it first asks whether a PRD is needed and gives a recommendation. An explicit `PRD_NOT_REQUIRED` choice enters a lightweight technical-change lane without Spec Kit governance artifacts. The governed lane still pauses at both human approval gates. Silence never chooses the PRD lane, skips a PRD, or approves a PRD/plan. The only timed default is Goal packaging: after a 240-second unanswered split prompt, delivery remains one Goal and records `timeout_default_single`.
 
 ## Delivery policy
+
+Standalone `$goal-driven-delivery` accepts file-based or conversational implementation plans. It uses available models, delegates when useful without skill-imposed numerical limits, prioritizes an early runnable vertical path, and reuses valid evidence. It does not require routing handshakes, fixed state schemas, completion receipts, or checkpoint pushes. Only relevant references are loaded.
+
+The following policies belong to the existing optional governed `$product-to-delivery` workflow and its compatibility validators; they are not prerequisites imposed by standalone `$goal-driven-delivery`:
 
 - Technical changes may bypass PRD creation only after the user explicitly chooses `PRD_NOT_REQUIRED`; if product or governed risk boundaries emerge, the controller reclassifies before continuing.
 - Scope is inspected before planning. P80 above 8 hours recommends splitting; above 10 hours strongly recommends it. Users may still choose one Goal.
@@ -109,14 +118,14 @@ $goal-retrospective
   the old receipt and requires a newly issued completion receipt; it never grandfathers missing
   evidence.
 - The normal Agent target is 8, soft limit 12, cumulative hard limit 20, maximum nesting depth 1, and at most 3 parallel Goal sessions.
-- Delivery runs through bounded 1–3 task execution windows selected from the dependency-ready queue; windows and checkpoints report progress without pausing safe in-scope work for routine feedback.
+- Legacy governed state validators retain their execution-window schema; standalone execution selects useful dependency-ready work without a fixed batch size and continues after routine progress reports.
 - Each runnable stage ends with focused checks, an owned-file commit, verified push, and a fixed-denominator progress report.
 - Multi-Goal delivery is accepted only after a clean integration commit passes the complete approved verification path.
 - After the runtime Program Goal completes, `$goal-retrospective` reconciles the completion receipt, approved plan, delivery evidence, invalid runs, Git/runtime identity, time/Token口径, and next-cycle actions. It is a post-completion audit, not an acceptance gate.
 
 ## Skill depth
 
-The entry `SKILL.md` files are intentionally short routing surfaces. They are not the whole implementation. Each stage loads its detailed protocol from `references/`, instantiates output shapes from `assets/`, and runs deterministic checks from `scripts/`. This keeps unrelated instructions out of the active context without reducing delivery rigor.
+The entry `SKILL.md` files describe the workflow and route to relevant detail. Load `references/`, templates, and scripts only where the task needs them. `$goal-driven-delivery` keeps ordinary implementation independent of the legacy governed schemas retained for existing callers.
 
 | Skill | Full procedure behind the entry point |
 | --- | --- |
@@ -129,7 +138,7 @@ The entry `SKILL.md` files are intentionally short routing surfaces. They are no
 | `$create-product-prd` | Discovery normalization, repository and user evidence, product-state modeling, requirement metadata, independent review, and deterministic PRD validation |
 | `$assess-goal-scope` | Repository-based work packages, P50/P80/P90 sizing, split recommendation, timeout decision, dependency/conflict graph, and Goal boundary handoff |
 | `$create-implementation-plan` | Direction readiness, architecture and ownership contracts, complete milestone/task baseline, dependency graph, delegation map, exact-target verification, independent plan review, and cross-artifact validation |
-| `$goal-driven-delivery` | Per-Goal Terra ownership, bounded autonomous executor windows, worktree/session isolation, ready-queue scheduling, 20-Agent hard cap, per-turn routing records, checkpoint commits, retries, gates, and restart recovery |
+| `$goal-driven-delivery` | Plan-to-implementation execution, dependency scheduling, optional delegation without prescribed models or numerical caps, focused verification, evidence reuse, proportional recovery notes, and continuous progress |
 | `$integrate-goals` | Clean integration worktree, ordered Goal merge, conflict routing, full verification, Luna acceptance, and cross-session evidence/telemetry aggregation |
 | `$review-delivery-gate` | Luna routine evidence review, Terra code-quality review, Sol escalation classification, exact-target acceptance, and final PRD-to-runtime reconciliation |
 | `$goal-retrospective` | Post-completion Goal identity and cost reconciliation, actual-stage reconstruction, invalid-run accounting, plan/acceptance audit, and executable next-cycle rules |

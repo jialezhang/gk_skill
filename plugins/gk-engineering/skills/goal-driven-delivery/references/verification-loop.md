@@ -1,33 +1,38 @@
 # Verification Loop
 
-## Separation of duties
+## Discover failures early
 
-- Executor produces implementation and focused self-check evidence.
-- Independent verifier executes planned checks and challenges target identity.
-- Luna independently executes deterministic low-complexity checks and reconciles their evidence.
-- Terra independently executes browser acceptance, 阶段真实用户旅程, runtime/external-effect-boundary judgment, and final exact-target acceptance.
-- Sol is preferred for escalated product, plan, architecture, or high-risk security contradictions; when unavailable, the current model continues under an evidenced `sol_route_fallback`.
+Run a real vertical journey as soon as its necessary implementation, inputs, and safety prerequisites exist. Exercise the actual entry point, relevant providers/data, and persisted readback where applicable. Do not postpone it behind unrelated offline breadth, and do not force a runtime journey onto a change with no runtime behavior.
 
-All browser execution in this loop is exclusive to Ego Lite `ego-browser` and must follow [browser-acceptance-contract.md](browser-acceptance-contract.md). Other browser automation or manual observation is diagnostic only.
+Offline checks supplement the real path by covering boundaries it cannot cheaply reach. When a real run contradicts a passing fixture or matrix, investigate the mismatch instead of expanding the matrix without fixing the broken boundary. Add conflict cases when multiple authorities can disagree and the change depends on which one wins.
 
-## Verification sequence
+## Choose checks by claims and risk
 
-1. confirm artifact revisions, model-routing records, and exact clean build/commit;
-2. confirm requested target identity, user/owner, flags, data, providers, and runtime provenance requirements;
-3. reuse valid same-candidate evidence, then run missing `fast` checks;
-4. run affected `change` boundaries and 阶段真实用户旅程;
-5. run `full` regression/build only after candidate freeze or a documented risk trigger;
-6. execute every browser or exact-target UI journey through Ego Lite `ego-browser` where the gate requires it;
-7. inspect authoritative persisted facts and user-visible results;
-8. attach raw outputs/screenshots/logs, record runtime provenance, classify produced evidence, and record unexecuted checks;
-9. compare diff with scope and forbidden constraints.
-10. confirm the checkpoint commit is pushed and its progress report is recorded.
+1. Identify the outcome to prove and the actual code/build, route, workflow, flags, user/owner, data, and providers being exercised.
+2. Reuse existing relevant baseline results; run a small baseline when needed to distinguish a pre-existing failure.
+3. After implementation, run focused checks that cover the changed behavior and its important failure paths.
+4. Verify affected integration boundaries and the relevant end-to-end journey.
+5. Run required project checks and broaden regression/build coverage when the plan or concrete risk warrants it. Do not repeat passing full checks without a relevant change or unresolved concern.
+6. Inspect authoritative stored results and user-visible behavior where applicable, and review the diff for out-of-scope changes.
 
-## Failure routing
+Record actual commands, results, and usable output or evidence paths. State what could not run and which claim remains unverified. No model identity, routing log, receipt, evidence schema, or independent agent is inherently required to establish a check result.
 
-- Behavior wrong, contract unchanged → local rework.
-- Test invalid or flaky → test-engineer repair, then rerun.
-- Evidence contradicts baseline → plan escalation.
-- Runtime provenance missing, mismatched, or occupied by another process → invalidate that run as diagnostic and relaunch the exact target.
-- Exact target unavailable → verification blocked; do not substitute.
-- Product acceptance impossible without changed outcome → user decision.
+For UI acceptance, follow the applicable Ego Lite `ego-browser` procedure in [browser-acceptance-contract.md](browser-acceptance-contract.md). Do not replace a required UI interaction with an HTTP probe.
+
+## Evidence validity
+
+Evidence must identify what actually ran. Check process/executor and build identity when a runtime might be stale or belong to another branch. Configuration alone does not prove runtime identity. Unrelated external changes are not automatically invalidating: assess whether this result consumed the changed code, contract, or environment.
+
+A fixture, legacy route, fallback, or another build cannot prove the requested real target. If the target is unavailable, preserve the diagnosis, report the verification gap, and continue independent work.
+
+An assertion-only or evidence-path change often needs only the affected checks, but rerun broader coverage if it changes what the claim means. Reuse a prior result only when its relevant inputs and target still support the current claim.
+
+Use independent review for complex contracts or high-risk changes when it adds confidence. Do not force a new context for routine deterministic checks. When no independent reviewer is available, perform the checks directly and disclose the limitation where material.
+
+## Route failures
+
+- Incorrect behavior within the existing contract → fix locally and rerun affected checks.
+- Invalid/flaky test → diagnose the test and preserve any product failure evidence.
+- Failed technical assumption → adjust the affected plan with evidence.
+- Wrong process/build/target → correct the runtime and rerun that journey.
+- Missing permission or changed user outcome → seek the necessary decision for that action.
