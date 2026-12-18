@@ -70,6 +70,10 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 ## 1. 聚焦修复后冻结唯一候选
 
 - 先整理已有失败、失败边界和受影响链路。修复阶段按“失败用例 → 受影响完整测试文件 → 相关回归”验证，在既有修复授权和预算内收敛；已知失败未清零前，不把全量矩阵当作修复循环的每一步。不放宽断言、时限或发布准入。
+- 推送 Codeup 与启动云效矩阵前，先在本地完成三项确定性防漏门禁：
+  1. 运行 `npm run verify`（前置校验 `config/supported-agent-combinations.json` 的 `schemaVersion` 与 `businessSchemaIdentity()` 一致，防止启动 `supported_combination_schema_mismatch` 拖垮真实服务端 E2E）。
+  2. 对 `BASELINE_SHA..HEAD` 改动的全部源文件执行 `COPILOTKIT_TELEMETRY_DISABLED=true npx vitest related --run --config config/vitest.config.ts <changed-files>`，按真实 import 依赖图自动扫清直接和间接关联的存量测试，避免人工挑清单漏掉间接消费者；涉及 `src/db/schema.ts` / `src/db/migrate.ts` 或启动配置时，额外将 `phase4SupportedCombinationManifest.test.ts` 与 `phase4ProductionDefaults.test.ts` 纳入本地和云效预检聚焦集。
+  3. 只要 `package.json` 或 `package-lock.json` 有改动，推送前先在本机用与云效/ECS 一致的 npm 10 版本执行一次 `npx --yes npm@10.9.4 ci --dry-run --ignore-scripts --no-audit`，提前暴露本机 npm 11 与目标环境 npm 10 的 lockfile/overrides 差异。
 - 聚焦验证使用与正式 Job 相同的 Node/Python、依赖与必要媒体工具；本地诊断不能外推为云端环境已通过。需要云端 checkout 时可提交诊断候选，仅运行聚焦 Job；聚焦结果仅证明其范围，正式发布还须满足冻结计划中的全部必要门禁。
 - 已知失败清零、相关回归和预检通过后，冻结候选及验证计划，按 `affected` 或 `full` 模式执行一次正式验证；首次发现的新失败按第 3 节恢复或返回聚焦修复，不直接开启另一轮全量。
 
@@ -110,7 +114,7 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
    - 制品不包含 `.env`、`data/`、`storage/`、SQLite、Git 凭据或 SSH 密钥。
 3. 将校验后的制品标记为 verified，收据绑定验证计划摘要、模式、基线/目标 SHA、run ID、选集与实跑/既有 skip 数、不适用范围、必要 Job 结果、工具链/输入摘要和制品 checksum。局部通过不能宣称全仓通过。
 4. 任一必要门禁失败时禁止发布。这里的同一验证版本要求 SHA、验证计划、manifest/lock、测试清单、命令、工具链及相关环境配置一致；仅 SHA 相同不够。同版本只恢复失败或未执行的 Job，保留成功 Job 与隔离的 pending artifact。先读取 [成功结果复用与局部恢复](references/result-reuse.md)：原 run 无法应用更细分片时，可在已验证的同 SHA 跨 run 校验支持下新建仅补验选集的 run；由晋级器显式汇合原成功收据和新结果，分别记录制品来源与验证 run。停止或超时的 Job 不计成功，不重启有效成功 Job，不清理整个制品根目录。
-5. 失败出现即报告具体文件/Job、已完成范围和恢复方向，不等待整轮结束才报告。先区分基础设施失败、代码失败与测试契约失败；保留健康独立 Job 收集证据，共享故障按预检参考停止受影响运行。代码或夹具修复返回第 1 节，集中完成聚焦验证后再形成下一正式候选；不得通过改弱断言、临时删改计划或放宽必要门禁晋级。
+5. 失败出现即报告具体文件/Job、已完成范围和恢复方向，不等待整轮结束才报告。先区分基础设施失败、代码失败与测试契约失败；共享故障按预检参考停止受影响运行。若全量多路分片已暴露系统性代码/契约阻断（例如启动 manifest 漂移），且本地通过复现与 `vitest related` 已能覆盖完整影响面，应立即取消剩余全量分片止损，避免白烧整轮算力；仅当剩余健康分片用于收集本地无法复现的额外环境证据时才保留至结束。代码或夹具修复返回第 1 节，集中完成聚焦验证后再形成下一正式候选；不得通过改弱断言、临时删改计划或放宽必要门禁晋级。
 6. 基础设施恢复遵循[分层超时与恢复预算](references/yunxiao-readiness.md#6-审计网络超时与恢复预算)：先核对终态与恢复实际使用的配置，再使用已授权、受支持的单 Job 恢复能力；不猜 PAT 重试路由。PAT 不支持或网页登录过期，不等于原 run 不可恢复。恢复只补失败和未执行阶段，不能把整轮矩阵当作网络/工具链探针。预算不足造成的超时先按耗时重划该分片；只有证据表明原预算足够的偶发基础设施故障，才考虑一次有界原 Job 重试，重复同源超时立即返回诊断。
    - SHA 或配置改变时，先记录变更与失效证据范围，再做聚焦验证并重新确定计划；不得仅因新 SHA 就无条件重跑全矩阵。新候选需要正式全量时，先收敛修复再启动。
    - 跨 SHA/run 复用只有在输入摘要校验和晋级收据机制已实现并验证时才允许；收据保留原 SHA/run、命令、工具链、输入摘要及复用理由，不能把旧结果改称新版本实跑。现有汇合只支持同 run/SHA 时，明确能力限制，不靠手工拼接绕过；新制品仍绑定新 SHA，构建/审计等检查按实际输入变化判断。
