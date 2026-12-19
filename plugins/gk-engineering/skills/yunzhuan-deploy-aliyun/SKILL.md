@@ -9,16 +9,21 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 
 ## 测试范围：先判断影响，再执行门禁
 
-默认按影响范围选择测试，不因部署、新 SHA 或改动行数少而直接决定全量或局部。修复阶段与正式发布都遵循本节；正式发布的区别是必须冻结候选、在云效执行本轮必要门禁并由 `publish-verified` 校验收据后晋级。
+普通发布和“快速上线”都按实际影响选测。先分析可信基线到目标 SHA 的累计差异。边界明确时采用 `affected`，将各项改动的完整测试文件取并集并去重。只有存在下表中的全量条件才用 `full`。修复阶段和正式发布都按此判断，正式发布仍须由云效执行必要门禁并由 `publish-verified` 校验收据。
 
 | 改动性质 | 本轮测试范围 |
 | --- | --- |
 | 纯文档、注释，无运行时消费者 | 格式与相关静态检查；通常无需部署。若明确发布新 SHA，仍执行下述 quality 与 build-release |
 | 局部页面、样式、展示文案 | 相关完整测试文件、共享交互回归和目标页面验收；无关业务与媒体测试可标记不适用 |
 | 边界明确的单个业务模块 | 模块完整测试、直接和间接调用链及相关合同回归；涉及媒体链路时包含对应媒体测试 |
-| 共享核心逻辑、鉴权、数据库/迁移、依赖或 lockfile、构建/测试/发布配置、跨模块合同 | 全量测试（含媒体），并补充受影响链路验收 |
+| 仅影响本地验证、开发辅助工具或其测试 | 选工具自身及相关入口的完整回归。与局部业务改动一起发布时合并选集，不扩大到无关模块 |
+| 共享核心逻辑、鉴权、数据库/迁移、依赖或 lockfile、跨模块合同，或实际改变生产构建、全局测试执行或发布安全机制 | 全量测试（含媒体），并补充受影响链路验收 |
 | 无可信基线、不能确定依赖/影响边界，或用户明确要求全量 | 全量测试；说明具体原因 |
 | 同版本失败重试、重新部署已有可信制品 | 保留有效结果，仅恢复失败/未执行 Job；已晋级且输入不变的同 SHA/同 checksum 制品无需再测或重建，部署前仍核对有效收据、运行环境变化和本轮健康检查 |
+
+**共用脚本按子命令判断。** 从 `package.json` 和实际 Job 命令追到改动分支，检查共用函数、参数、环境、退出码和输出。只给 `scripts/verify-build.mjs` 的本地 `verify` 增加 Schema 一致性预检，若 `typecheck`、`build`、测试执行、制品和晋级行为均不变，选脚本回归（如 `src/tests/buildVerification.test.ts`）及相关合同测试。同文件改到生产打包参数、全局测试发现或隔离、制品校验或晋级条件时须全量。不得按文件名、所在目录、共享入口或上次流水线拓扑决定范围。
+
+在 `validation-plan.json` 的影响说明中记录实际调用链、受影响和未受影响的命令及证据。若选全量，启动前指出具体触发改动、未能界定的影响或用户要求。快速上线时，预检保留必要的工具链、审计、制品探针及已知失败和代表性链路，避免重复执行整个正式选集。预检不抵扣正式门禁。
 
 执行前固定 `BASELINE_SHA`、`TARGET_SHA`，检查两者完整差异（含新增、删除、重命名）与可信基线的验证收据。基线须是候选祖先；若基线为局部验证发布，须核对其验证链并纳入此前未被有效证据覆盖的累计改动。失败或未完成验证的 SHA 不能自动成为可信基线。若此前共享核心改动尚未被有效证据覆盖，即使本次只修两份测试，累计全量验证义务仍在；只有经验证可复用的结果才能减少本轮新执行量。缺少缓存不能扩大本来明确的局部范围，也不能抹去已有全量义务。不能只看最后一次 commit。沿 imports、调用者、共享合同、动态加载、配置和非代码资源消费者判断影响；提示词、模板和配置不是天然的“纯文档”。
 
@@ -72,7 +77,7 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 - 先整理已有失败、失败边界和受影响链路。修复阶段按“失败用例 → 受影响完整测试文件 → 相关回归”验证，在既有修复授权和预算内收敛；已知失败未清零前，不把全量矩阵当作修复循环的每一步。不放宽断言、时限或发布准入。
 - 推送 Codeup 与启动云效矩阵前，先在本地完成三项确定性防漏门禁：
   1. 运行 `npm run verify`（前置校验 `config/supported-agent-combinations.json` 的 `schemaVersion` 与 `businessSchemaIdentity()` 一致，防止启动 `supported_combination_schema_mismatch` 拖垮真实服务端 E2E）。
-  2. 对 `BASELINE_SHA..HEAD` 改动的全部源文件执行 `COPILOTKIT_TELEMETRY_DISABLED=true npx vitest related --run --config config/vitest.config.ts <changed-files>`，按真实 import 依赖图自动扫清直接和间接关联的存量测试，避免人工挑清单漏掉间接消费者；涉及 `src/db/schema.ts` / `src/db/migrate.ts` 或启动配置时，额外将 `phase4SupportedCombinationManifest.test.ts` 与 `phase4ProductionDefaults.test.ts` 纳入本地和云效预检聚焦集。
+  2. 按上面的影响分析执行相关完整测试文件。可用 `vitest related` 辅助发现消费者，再核对实际分支、动态加载和子进程入口，避免共用脚本或大模块的静态引用把本地聚焦集扩大到全仓。涉及 `src/db/schema.ts` / `src/db/migrate.ts` 或启动配置时，额外将 `phase4SupportedCombinationManifest.test.ts` 与 `phase4ProductionDefaults.test.ts` 纳入本地和云效预检聚焦集。
   3. 只要 `package.json` 或 `package-lock.json` 有改动，推送前先在本机用与云效/ECS 一致的 npm 10 版本执行一次 `npx --yes npm@10.9.4 ci --dry-run --ignore-scripts --no-audit`，提前暴露本机 npm 11 与目标环境 npm 10 的 lockfile/overrides 差异。
 - 聚焦验证使用与正式 Job 相同的 Node/Python、依赖与必要媒体工具；本地诊断不能外推为云端环境已通过。需要云端 checkout 时可提交诊断候选，仅运行聚焦 Job；聚焦结果仅证明其范围，正式发布还须满足冻结计划中的全部必要门禁。
 - 已知失败清零、相关回归和预检通过后，冻结候选及验证计划，按 `affected` 或 `full` 模式执行一次正式验证；首次发现的新失败按第 3 节恢复或返回聚焦修复，不直接开启另一轮全量。
