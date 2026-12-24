@@ -40,6 +40,7 @@ def main() -> int:
                           "npm@10.9.4 ci --dry-run --ignore-scripts --no-audit")),
         "coverage": (skill, ("../commit-push-lore/references/verification-scope.md",
                              "正常模型替身", "确定性边界回归", "聚焦结果不能抵扣正式门禁")),
+        "startup": (skill, ("start-release", "待计算数下降到新低", "连续 180 秒没有进展")),
     }
     for boundary, (document, markers) in single_run_contracts.items():
         missing = [marker for marker in markers if marker not in document]

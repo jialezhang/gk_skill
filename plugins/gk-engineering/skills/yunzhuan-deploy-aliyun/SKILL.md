@@ -164,6 +164,7 @@ node scripts/yunxiao/flow.mjs check "$RUN_DIR/candidate"
        "$TARGET_SHA" "$STAGING_DIR" prebuilt
    ```
 
+    发布与自动回滚使用制品内 `scripts/deploy-aliyun-release.sh` 的 `start-release` 就绪检查。先确认目标包支持该入口。API 未就绪时，核对同一组 PM2 进程和真实 cwd，按模板状态待计算数下降到新低的进度继续等待。连续 180 秒没有进展且仍未就绪才按超时处理，进程异常或身份不符须立即处理。外层控制器不要另设固定总时限来触发回滚。Workbench 观察超时只回读原任务。尚未包含此逻辑的旧包须先核对其实际超时行为，不能把本地修改当成已部署能力。恢复期间保持维护页，缓存算完仍须验证 API、Web 与代理健康。
 14. 将部署 stdout/stderr 保存到与 `TARGET_SHA` 绑定的日志，再向控制台输出短尾部摘要。部署脚本失败时必须自动恢复上一 Release；不要手工拼凑半成功状态。
 15. 不以 `root` 调用 Release 内的 PM2。若发现 `/root/.pm2`，先证明其中没有 Video2 进程，再只清理该错误 PM2 实例的 Video2 状态。
 
