@@ -41,11 +41,14 @@ def main() -> int:
         "coverage": (skill, ("../commit-push-lore/references/verification-scope.md",
                              "正常模型替身", "确定性边界回归", "聚焦结果不能抵扣正式门禁")),
         "startup": (skill, ("start-release", "待计算数下降到新低", "连续 180 秒没有进展")),
+        "cleanup": (transfer, ("## 本轮部署临时目录清理", "持有部署锁", "归档成功",
+                              "上一不同 SHA", "不跨越挂载点", "内部 API/Web/Proxy")),
     }
     for boundary, (document, markers) in single_run_contracts.items():
         missing = [marker for marker in markers if marker not in document]
         assert not missing, f"{boundary} missing single-run contracts: {missing}"
     assert (SKILL_ROOT.parent / "commit-push-lore/references/verification-scope.md").is_file()
+    assert "用户看过该准确清单的明确删除授权" not in transfer
     for obsolete in ("本次 preflight run", "允许一次原命令复核", "以最小可信完整 Job 为单位恢复",
                      "同版本只恢复失败或未执行的 Job", "--reporter=json", "默认全量含晋级共 14 个"):
         assert obsolete not in all_text, f"obsolete instruction: {obsolete}"
@@ -117,15 +120,15 @@ def main() -> int:
     assert "(^|/)(\\.env|data/|storage/" not in reference
     assert "普通部署禁止使用 Workbench" not in skill
     assert "Workbench CLI upload/exec" in skill
-    assert "只有第 5 节全部验收通过后" in skill
+    assert "每次部署在第 5 节全部验收通过后" in skill
     assert "VIDEO2_RELEASES_TO_KEEP=2147483647" in skill
     assert "VIDEO2_BACKUPS_TO_KEEP=2147483647" in skill
     assert "## ECS Release 清理" in transfer
-    assert "自动处理历史版本" in skill
-    assert "无需再次请求用户确认" in skill
-    assert "用户看过该准确清单的明确删除授权" in transfer
-    assert "缺少授权或清单变化则保留" in transfer
-    assert "数据库备份、共享状态和发布日志不属于此次清理范围" in skill
+    assert "自动清理本次部署的 ECS 临时目录和更早历史 Release" in skill
+    assert "无需逐次再次确认" in skill
+    assert "无需重新请求确认" in transfer
+    assert "取得用户对该清单的明确删除确认" not in transfer
+    assert "数据库备份、共享状态和发布日志继续保留" in skill
     assert "只有前两条暂不可用时，才使用 Workbench" not in all_text
     assert "Workbench 文件任务中心：仅作临时 fallback" not in all_text
     assert ".artifacts.default" not in all_text
