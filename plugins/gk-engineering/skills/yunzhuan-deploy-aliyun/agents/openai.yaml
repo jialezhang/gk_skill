@@ -1,4 +1,4 @@
 interface:
   display_name: "云转部署阿里云"
-  short_description: "按影响选测、十路耗时均衡、有效收据复用后部署 Video2"
-  default_prompt: "Use $yunzhuan-deploy-aliyun to assess changes against a trusted baseline, select affected tests or full validation when warranted, and deploy an immutable Video2 release using Yunxiao PAT APIs and Workbench CLI profile video2 as ecs-user. For full validation default to ten duration-balanced independent ordinary-test jobs alongside quality, media and build. Reuse verified successful receipts, split budget-exhausted shards instead of blindly retrying them, and keep artifact-origin and validation run identities explicit. Preserve all required quality, artifact and runtime identity checks; reuse valid results without claiming unexecuted tests passed. Request web login only for a necessary operation unavailable through authorized APIs or CLI."
+  short_description: "Video2 云效单 Run 发布，失败按受影响测试逐文件补验"
+  default_prompt: "使用 $yunzhuan-deploy-aliyun。先读 Video2 的 AGENTS.md 和 docs/reference/2026-09-10-workbench-release.md。仅在本次明确授权上线后，用 scripts/yunxiao/flow.mjs 生成单 Run 计划，通过 scripts/yunxiao/submit.py 提交一次，预检、验证、构建、晋级在同一 Run 完成。失败先核实逐文件收据，只补失败、未验证及输入受影响的测试，禁止整片重跑。保留按影响选测、质量检查、制品核验、Workbench 发布与运行身份验收。仅咨询或修改技能时只做本地离线检查。"

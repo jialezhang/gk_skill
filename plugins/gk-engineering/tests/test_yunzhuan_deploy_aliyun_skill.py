@@ -23,6 +23,32 @@ def main() -> int:
     reuse = (SKILL_ROOT / "references" / "result-reuse.md").read_text(encoding="utf-8")
     all_text = skill + reference + readiness + transfer + reuse
 
+    prompt = (SKILL_ROOT / "agents" / "openai.yaml").read_text(encoding="utf-8")
+    single_run_contracts = {
+        "entry": (skill, ("正常上线只启动一个 Run", "scripts/yunxiao/flow.mjs",
+                          "scripts/yunxiao/submit.py", "逐文件补验", "禁止整片重跑")),
+        "prompt": (prompt, ("单 Run", "逐文件补验", "scripts/yunxiao/flow.mjs", "scripts/yunxiao/submit.py")),
+        "plan": (reference, ("verify_stage", "preflight_public_read_job", "python_focus_job",
+                             "publish_verified_job", "testFilesByJob", "node scripts/yunxiao/flow.mjs verify")),
+        "trigger": (readiness, ("release-intent.json", "不重复 POST", "scripts/yunxiao/submit.py")),
+        "recovery": (reuse, ("repair.json", "terminal.json", "impact", "unchangedTree", "gate-receipt.json",
+                             "FAILED_FILES", "testFilesByJob", "禁止整片重跑", "未验证")),
+        "artifact": (transfer, ("artifactOriginRun", "artifactPlanDigest", "planDigest", "同一 Run")),
+        "local": (skill, ("npm run verify", "config/supported-agent-combinations.json",
+                          "businessSchemaIdentity()", "src/db/schema.ts", "src/db/migrate.ts",
+                          "phase4SupportedCombinationManifest.test.ts", "phase4ProductionDefaults.test.ts",
+                          "npm@10.9.4 ci --dry-run --ignore-scripts --no-audit")),
+        "coverage": (skill, ("../commit-push-lore/references/verification-scope.md",
+                             "正常模型替身", "确定性边界回归", "聚焦结果不能抵扣正式门禁")),
+    }
+    for boundary, (document, markers) in single_run_contracts.items():
+        missing = [marker for marker in markers if marker not in document]
+        assert not missing, f"{boundary} missing single-run contracts: {missing}"
+    assert (SKILL_ROOT.parent / "commit-push-lore/references/verification-scope.md").is_file()
+    for obsolete in ("本次 preflight run", "允许一次原命令复核", "以最小可信完整 Job 为单位恢复",
+                     "同版本只恢复失败或未执行的 Job", "--reporter=json", "默认全量含晋级共 14 个"):
+        assert obsolete not in all_text, f"obsolete instruction: {obsolete}"
+
     required_jobs = {
         "quality",
         "test-1",
@@ -104,7 +130,7 @@ def main() -> int:
     assert ".artifacts.default" not in all_text
     assert "同 SHA 最多一次有证据的重试" not in all_text
     subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("test_yunzhuan_shard_planner.py"))],
+        [sys.executable, "-B", str(Path(__file__).with_name("test_yunzhuan_shard_planner.py"))],
         check=True,
     )
     print("OK: yunzhuan-deploy-aliyun skill contracts")

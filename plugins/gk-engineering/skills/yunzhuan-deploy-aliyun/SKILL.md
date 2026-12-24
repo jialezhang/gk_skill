@@ -1,13 +1,24 @@
 ---
 name: yunzhuan-deploy-aliyun
-description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改动影响范围验证 Video2 不可变 Git SHA 后部署到阿里云 ECS，并核对真实运行版本。用于用户要求“云转部署阿里云”、云效发布、优化部署测试范围、排查 Codeup/Packages/公共执行器或确认阿里云运行版本时。
+description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按影响选测，使用单 Run 和逐文件补验验证 Video2 不可变 Git SHA 后部署到阿里云 ECS，并核对真实运行版本。用于用户要求“云转部署阿里云”、云效发布、优化部署测试范围、排查 Codeup/Packages/公共执行器或确认阿里云运行版本时。
 ---
 
 # 云转部署阿里云
 
 以“ECS 上的 API 与 Web 在线进程均从本次冻结 SHA 的 Release 目录运行”为完成条件。云效流水线成功、Release 目录存在、`current` 软链正确或公网能打开，都不能单独证明部署完成。
 
-## 测试范围：先判断影响，再执行门禁
+仅咨询、修改本技能、复盘或优化本地流程时，只读写本地文件并做离线检查，不连接云效/Workbench、不保存远端 YAML、不触发预检、付费测试或部署。实际发布须有用户本次主动明确授权；历史授权和本技能的操作步骤不构成新的授权。
+
+## Video2 发布入口
+
+正常上线只启动一个 Run。先读目标仓库的 `AGENTS.md`、`docs/reference/2026-09-10-workbench-release.md` 和当前提交的 `scripts/yunxiao/`。普通发布与快速上线共用下列入口，路径均相对 Video2 仓库根目录。
+
+1. 在本地核对授权、基线、变更、工具链与聚焦结果，固定候选 SHA。用 `scripts/yunxiao/flow.mjs` 生成一份计划和一份 YAML。预检、正式验证、构建和晋级在同一 Run 内按依赖执行。
+2. 通过 `scripts/yunxiao/submit.py` 的 `submit(...)` 和已授权的 Flow 客户端提交一次。禁止另开预检 Run、使用历史双 Run 控制器或手写第二次触发请求。响应不明时先根据 `release-intent.json` 回读，不重复 POST。
+3. 失败时按[逐文件补验](references/result-reuse.md)处理。只补失败、未验证和输入受影响的完整测试文件，保留同组有效结果，禁止整片重跑。采集成功仅证明收据已上传，最终须通过 `publish_verified_job` 和 `node scripts/yunxiao/flow.mjs verify` 独立复核。
+4. 入口缺失、校验不匹配或无法证明复用范围时先诊断，授权范围内完成最小修复并离线验证。仍不支持则报告阻塞，禁止退回双 Run、整片重试或降低门禁。重新部署同一已晋级且输入不变的可信制品无需新 Run。
+
+## 按影响确定测试范围
 
 普通发布和“快速上线”都按实际影响选测。先分析可信基线到目标 SHA 的累计差异。边界明确时采用 `affected`，将各项改动的完整测试文件取并集并去重。只有存在下表中的全量条件才用 `full`。修复阶段和正式发布都按此判断，正式发布仍须由云效执行必要门禁并由 `publish-verified` 校验收据。
 
@@ -19,7 +30,7 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 | 仅影响本地验证、开发辅助工具或其测试 | 选工具自身及相关入口的完整回归。与局部业务改动一起发布时合并选集，不扩大到无关模块 |
 | 共享核心逻辑、鉴权、数据库/迁移、依赖或 lockfile、跨模块合同，或实际改变生产构建、全局测试执行或发布安全机制 | 全量测试（含媒体），并补充受影响链路验收 |
 | 无可信基线、不能确定依赖/影响边界，或用户明确要求全量 | 全量测试；说明具体原因 |
-| 同版本失败重试、重新部署已有可信制品 | 保留有效结果，仅恢复失败/未执行 Job；已晋级且输入不变的同 SHA/同 checksum 制品无需再测或重建，部署前仍核对有效收据、运行环境变化和本轮健康检查 |
+| 同版本失败重试、重新部署已有可信制品 | 保留有效结果，测试按文件补验，非测试任务只补未满足的门禁；已晋级且输入不变的同 SHA/同 checksum 制品无需再测或重建，部署前仍核对有效收据、运行环境变化和本轮健康检查 |
 
 **共用脚本按子命令判断。** 从 `package.json` 和实际 Job 命令追到改动分支，检查共用函数、参数、环境、退出码和输出。只给 `scripts/verify-build.mjs` 的本地 `verify` 增加 Schema 一致性预检，若 `typecheck`、`build`、测试执行、制品和晋级行为均不变，选脚本回归（如 `src/tests/buildVerification.test.ts`）及相关合同测试。同文件改到生产打包参数、全局测试发现或隔离、制品校验或晋级条件时须全量。不得按文件名、所在目录、共享入口或上次流水线拓扑决定范围。
 
@@ -29,9 +40,11 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 
 将范围决策保存为本轮 run-scoped `tmp/` 目录下的 `validation-plan.json`：基线/目标身份、模式（`full` / `affected`）、变更与影响依据、选中测试文件、未执行范围及不适用理由、必要 Job/命令、工具链/环境与输入摘要。运行前报告实际测试文件数、必要 Job 数及全量原因（如有）；没有可靠边界时扩大范围，禁止用空选集或 `--passWithNoTests` 冒充通过。
 
+形成计划前读取[关联验证与合同回归](../commit-push-lore/references/verification-scope.md)，核对提交阶段的关联验证记录与当前输入。此处只复用验证规则，不因此调用提交/推送工作流。计划或相邻的本地覆盖说明须将每个变更边界对应到消费者、完整测试文件及未验证项；共享合同、字段退役、模型替身、既有 UI 入口和持久化往返不能仅靠文件名或测试数量判断覆盖。
+
 新 SHA 的实际发布始终保留 quality（完整类型检查、补丁格式、完整 lockfile 的 critical 生产依赖审计）、build-release、制品身份/摘要校验及部署后运行身份和健康检查。`affected` 模式未受影响的测试写“不适用/未执行”，不能写通过，也不要求先实现跨 SHA 缓存：本轮选中测试在目标 SHA 实跑即可。只有把旧执行结果计作本轮必要门禁时，才要求已验证的输入摘要与复用收据；不得手工拼接旧结果。
 
-这是技能执行策略，不表示线上流水线已经支持局部选测。下次获授权部署时先核对持久化 YAML 与晋级校验是否支持本轮计划；仍固定旧四分片或不支持计划/复用校验时，先在部署授权范围内完成最小适配和聚焦验证，再正式运行；本次只更新技能时不得修改云效或启动测试。无法适配则报告具体阻塞，不静默扩大为整轮全量、删除必要门禁或宣称局部能力已上线。仅请求修改技能不授权修改云效或部署生产。
+在本地更新技能或生成计划无法证明云端已启用。正式发布时核对实际 YAML、运行源、依赖、收据和晋级结果。
 
 ## 默认通道与网页登录边界
 
@@ -47,7 +60,7 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 - GitHub 仓库：`git@github.com:jialezhang/video2.git`
 - Codeup SSH 推送地址：`jingzhun@jingzhun-cn-hangzhou.devops.aliyuncs.com:codeup/video2.git`（用户名为 jingzhun）。
 - Codeup 镜像：`https://jingzhun-cn-hangzhou.devops.aliyuncs.com/codeup/video2.git`
-- 云效流水线：固定复用 Flow `1441793`，显示名可随候选 SHA 更新为 `video2-ci-<TARGET_SHA_SHORT>`；按本轮验证计划设置必要 Job，保留 quality、build-release 和 publish-verified；全量普通测试默认按历史耗时均衡拆成 10 个独立 Job，另加 quality、test-media、build-release，共 13 个必要验证 Job（publish-verified 另计）。正式运行前移除或禁用会自动发布的旧 VMDeploy Job，避免重复发布。
+- 云效固定复用 Flow `1441793`。按第 2 节生成同一 Run 的依赖图，禁止旧 VMDeploy 和自动触发。
 - Workbench CLI：固定 `--profile video2 --region cn-hangzhou --instance-id i-bp11prwf96sm8jc0agfu --user-name ecs-user --output json`；不得依赖当前默认 profile 或默认 root 用户。旧主机组 video2-production/video2prod 仅为历史部署配置，不是本通道的依赖。
 - ECS 根目录：`/opt/video2`
 - ECS 服务用户：`ecs-user`；必须复用 `/home/ecs-user/.pm2`，不得以 `root` 启动 Video2 PM2 应用。
@@ -57,30 +70,25 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 - 不强推 `main`、`present` 或 Codeup 分支，不覆盖并发提交。
 - 云效直达 ECS 是用户明确授权后的替代发布通道。不得把它描述成 GitHub Actions 或 `present` 部署；不得为制造一致性而擅自移动 `present`。
 
-## 0. 先证明云效环境可用
+## 0. 区分本地准备与 Run 内预检
 
-完整读取 [云效环境预检](references/yunxiao-readiness.md)。新候选启动本轮必要 Job 前完成以下检查；重新部署同一可信制品只复核必要访问、有效收据与变化的环境，不启动新测试矩阵：
+读取[云效环境预检](references/yunxiao-readiness.md)。只有取得本次明确发布授权后才执行以下操作。
 
-1. 记录公共执行器与本地 Packages 下载端的实际出口 IP，优先通过已授权 API 核对白名单。管理配置不可读时按上节记录可见性缺口，并用本轮探针验证实际访问；仅在明确 IP 拒绝后补充精确 IP，应用范围仅含“代码管理”和“制品仓库”。ECS 经 Workbench OSS 中转收包，无需新增 ECS Packages 白名单。
-2. 分别证明公共执行器能够读取精确 Codeup ref，并能够向 run-scoped Packages 路径上传和读取探针；本地也必须成功下载并校验该探针。优先用受支持 API 精确删除探针；无管理权限时记录待清理，不因此要求网页登录。
-3. 云效公共 Alinux 3 环境使用平台的 `python38` 运行时，并核对测试子进程实际调用的 `python3`、`npm_config_python`、Node 22、`make` 和 C/C++ 编译器。安装 `python38` 或设置 `npm_config_python` 不会自动切换 `python3`；按预检参考设置 Job 独占 PATH，两个 Python 入口都须不低于 3.8，并在相同环境执行发布工具聚焦测试。未通过不启动正式矩阵。
-4. 使用 npm 的 portable FFmpeg/FFprobe 包，不依赖公共执行器的交互式 `sudo` 或不稳定系统仓库。
-5. 保存流水线后重新读取已持久化 YAML，核对源 ref、完整 `TARGET_SHA`、验证计划摘要、实际 DAG、`publish-verified` 必要依赖和运行时选择。页面标题或旧缓存名称不构成配置证据。
-6. 确认持久化 YAML 不会自动触发旧 VMDeploy 发布；用 `workbench exec` 实际证明 video2 profile 能以 ecs-user 连接目标实例。用本次 run-scoped 小探针实测 upload 与 ECS stat/checksum，成功后才启动本轮必要 Job。Workbench 不可用则停止，不自动换发布通道。
-
-7. 在同类公共执行器上，用冻结 SHA 的完整锁文件运行与 quality 相同的 npm 审计命令；连接探针、小包审计或本地成功不能代替完整审计预检。近期出现网络超时时，按参考文件在两个独立 Job 中验证同一修复方案后再启动矩阵。
-
-预检失败先区分网络/工具链故障与有效审计发现的 critical 漏洞。前者继续有界诊断，后者按代码门禁处理；不要启动完整测试矩阵来重复制造同一失败。
+- 提交 Run 前，用 PAT 只读核对 Flow、最新终态和并发变更，用 Workbench 的 `video2` profile 和 `ecs-user` 验证实际连接、上传小文件并回读大小和摘要。保留出口 IP 与白名单依据。失败时不切换通道。
+- 提交后，由同一 Run 内的前置 Job 核对精确 Codeup ref、Node、Python、原生编译器、媒体工具和完整依赖审计，上传并回读 Packages 探针。云端前置依赖全部成功后才调度正式任务。控制端从同一 Run 下载探针并检查内容，不能为本地下载再触发 Run。未核实下载能力不得部署。
+- 以持久化 YAML、实际 Job 与完整日志核对身份，禁止自动触发和 VMDeploy。预检失败先区分网络、权限、工具链和有效审计发现的 critical 漏洞。按故障边界处理，禁止用整套矩阵反复诊断。
 
 ## 1. 聚焦修复后冻结唯一候选
 
 - 先整理已有失败、失败边界和受影响链路。修复阶段按“失败用例 → 受影响完整测试文件 → 相关回归”验证，在既有修复授权和预算内收敛；已知失败未清零前，不把全量矩阵当作修复循环的每一步。不放宽断言、时限或发布准入。
-- 推送 Codeup 与启动云效矩阵前，先在本地完成三项确定性防漏门禁：
-  1. 运行 `npm run verify`（前置校验 `config/supported-agent-combinations.json` 的 `schemaVersion` 与 `businessSchemaIdentity()` 一致，防止启动 `supported_combination_schema_mismatch` 拖垮真实服务端 E2E）。
-  2. 按上面的影响分析执行相关完整测试文件。可用 `vitest related` 辅助发现消费者，再核对实际分支、动态加载和子进程入口，避免共用脚本或大模块的静态引用把本地聚焦集扩大到全仓。涉及 `src/db/schema.ts` / `src/db/migrate.ts` 或启动配置时，额外将 `phase4SupportedCombinationManifest.test.ts` 与 `phase4ProductionDefaults.test.ts` 纳入本地和云效预检聚焦集。
-  3. 只要 `package.json` 或 `package-lock.json` 有改动，推送前先在本机用与云效/ECS 一致的 npm 10 版本执行一次 `npx --yes npm@10.9.4 ci --dry-run --ignore-scripts --no-audit`，提前暴露本机 npm 11 与目标环境 npm 10 的 lockfile/overrides 差异。
-- 聚焦验证使用与正式 Job 相同的 Node/Python、依赖与必要媒体工具；本地诊断不能外推为云端环境已通过。需要云端 checkout 时可提交诊断候选，仅运行聚焦 Job；聚焦结果仅证明其范围，正式发布还须满足冻结计划中的全部必要门禁。
-- 已知失败清零、相关回归和预检通过后，冻结候选及验证计划，按 `affected` 或 `full` 模式执行一次正式验证；首次发现的新失败按第 3 节恢复或返回聚焦修复，不直接开启另一轮全量。
+- 同一字段/合同首次出现漂移时，一次排查全部同类消费者与正常模型替身，再完成聚焦验证，不按失败文件逐个修补、逐个启动正式矩阵。内容相关或偶发缺陷先依据堆栈构造固定边界回归；曾经全量通过不能替代确定性不变量验证。
+- 本地聚焦使用与正式 Job 一致的工具链、依赖和必要媒体入口。需在公共执行器验证的代表性用例列入本次 Run 的前置聚焦 Job。聚焦结果不能抵扣正式门禁。
+- 正式矩阵前，聚焦集须覆盖已知失败、受影响合同的不同消费者和代表性合法完整链路，并包含发现的确定性边界回归；不能仅预检发布工具、类型/构建或复跑原来通过的几个文件。没有代码变化且已有同版本、同环境、完整有效证据时可直接核对复用；不为仪式再建一轮聚焦任务，也不把全仓矩阵复制成新的前置门禁。
+- 推送 Codeup 与启动云效矩阵前，按累计差异完成以下本地检查。已有同一候选、相同输入和工具链的有效结果可直接核对，缺哪项补哪项。
+  1. 按影响分析运行相关完整测试文件。用 `vitest related` 辅助检索时，还须核对实际分支、动态加载和子进程入口。涉及 `src/db/schema.ts`、`src/db/migrate.ts` 或启动配置时，将 `src/tests/phase4SupportedCombinationManifest.test.ts` 和 `src/tests/phase4ProductionDefaults.test.ts` 纳入本地聚焦集、正式选集及同一 Run 的预检 `focus`。核对编译后的计划，已有效复用或与正式选集完全重合而未重复执行的文件要注明依据。
+  2. 运行 `npm run verify`。先核对 `config/supported-agent-combinations.json` 中的 `schemaVersion` 与 `businessSchemaIdentity()` 一致，避免服务启动时报 `supported_combination_schema_mismatch`。保留完整类型检查、构建和补丁检查。
+  3. 若 `package.json` 或 `package-lock.json` 有改动，推送前在本机运行 `npx --yes npm@10.9.4 ci --dry-run --ignore-scripts --no-audit`，核对目标环境使用的 npm 10 能否解析锁文件和 `overrides`。云端仍须独立执行 `npm ci` 和完整生产依赖审计。
+- 本地已知失败清零后，先冻结候选和计划。云端预检由第 2 节的同一 Run 执行。
 
 1. 读取目标仓库的 `AGENTS.md` 和部署脚本，检查仓库根目录、remote、当前分支与脏工作树。
 2. 取得用户指定的完整 40 位 `TARGET_SHA`；未指定时，先按仓库发布规则形成一个已提交候选，再冻结 SHA。
@@ -88,43 +96,39 @@ description: 使用云效 PAT API 和 Workbench CLI 的 video2 profile，按改�
 4. 将精确 SHA 推送到独立 Codeup 分支，例如 `ci-target-<TARGET_SHA_SHORT>`。使用 compare-and-swap 或精确 refspec；推送后用 `git ls-remote` 证明远端 ref 等于 `TARGET_SHA`。
 5. 不把本地未提交改动、可变分支名或工作目录现状当作发布身份。
 
-## 2. 建立并行云效门禁
+## 2. 生成并提交单 Run
 
-配置或检查流水线前，完整读取 [并行门禁参考](references/parallel-gate.md)，按验证计划选择拓扑。
+先读[并行门禁参考](references/parallel-gate.md)。在本轮私有 `tmp/` 目录准备 `input.json`，使用新输出目录。以下命令仅生成和校验本地计划。
 
-`affected` 模式保留 quality、build-release，加上执行选定完整测试文件的 test-affected；仅受影响媒体测试进入 test-media，零测试仅限有充分依据的纯文档/注释。文件多时可拆分选集，但不固定启动四个全仓分片。实际测试集合必须等于计划选集；在收据中明确其余范围不适用。
+```bash
+node scripts/yunxiao/flow.mjs "$RUN_DIR/input.json" "$RUN_DIR/candidate"
+node scripts/yunxiao/flow.mjs check "$RUN_DIR/candidate"
+```
 
-`full` 模式在同一 Stage 默认创建 13 个独立验证 Job：quality、按历史耗时均衡的 `test-1` 至 `test-10`、test-media、build-release。它们互无串行 `needs`；publish-verified 依赖本轮全部必要 Job，另计。测试少于 10 文件时不创建空分片；用户指定分片数时从其要求。局部选集按体量拆分，不为凑十路扩大范围。
+核对 `validation-plan.json`、`release-request.yaml`、`request.json`。报告新执行和复用文件数、未执行范围、必要 Job 及全量原因。按[提交约定](references/yunxiao-readiness.md#3-流水线持久化检查)只调用一次 `submit`。恢复时先读[复用与局部恢复](references/result-reuse.md)，必须传入前次证据目录，不得以首次模式重开。
 
-使用 [离线分片规划脚本](scripts/plan_test_shards.py) 为完整文件选集生成确定性清单；历史耗时需同类工具链/执行器，保留来源与时间，缺失时使用记录的保守估算。默认先放最重文件，再分配给当前估算负载最小的 Job。记录每片清单、输入摘要、估算与实测安装/测试/上传时间，验证并集准确且无重复。分片内部先保留现有单 worker 和文件隔离；不靠加 worker、共享数据库或放宽断言提速。
+- `verify_stage` 内前置 Job 完成后，必要的质量、测试和构建 Job 彼此并行。全量首次通常有 5 个前置 Job、13 个正式验证 Job 和 1 个晋级 Job，共 1 个 Run。局部和补验以生成的 DAG 为准，不创建空分片。分片只负责调度。
+- 每个 Job 校验 `git rev-parse HEAD`、`CI_COMMIT_SHA`、`TARGET_SHA`、计划摘要和代码树。使用 Node 22，依赖项目包的 Job 独立执行 `npm ci`，核对真实 Python 与原生编译工具入口。媒体工具由仓库脚本固定版本与摘要。独立工作区、依赖和测试数据库不得混用。
+- `full` 覆盖全部普通及媒体文件，`affected` 覆盖冻结选集。测试采集器保存逐文件结果。禁止新增 skip、`continueOnFail` 或手工更改状态。候选制品在正式晋级和本地核验前不能部署。
 
-遵守以下约束：
-
-- 每个 Job 都从 Codeup 精确 ref checkout，并在第一条业务命令前断言 `git rev-parse HEAD == TARGET_SHA`。
-- 每个 Job 使用 Node 22 和独立的 `npm ci`。公共集群 Job 不共享工作目录或 `node_modules`。
-- 每个 Job 在 `npm ci` 前断言 Python 与原生编译工具链；媒体 Job 按参考文件安装 portable FFmpeg/FFprobe。
-- 全量模式的全部普通分片与媒体测试必须覆盖完整测试集合；局部模式覆盖计划选集及受影响链路。不得为了适配并发额度而遗漏必要测试、增加 skip 或改成 `continueOnFail`；已有 skip 单独记录。
 - 并发额度优先读取受支持的已授权 API；不可读时明确标记额度未知，以本轮 Job 起止时间和实际重叠记录调度，不为读取“资源用量”要求网页登录。额度不足时仍保留计划中的独立 Job，由平台排队补位，报告实际并发与等待；局部模式只调度必要 Job。不自动开通计费或扩容。
 - 单片测试目标约 10–15 分钟，并非完成时长保证；Job 预算包含安装、工具准备、测试、收据上传，按相近环境历史耗时/P95 留余量。接近预算先看进度与剩余负载；持续执行但预算不足时先重分片，不原配置整片重试。断言时限不变，下载等子步骤保留短超时与有界重试。
-- 缓存仅用于依赖下载或按版本/摘要固定的工具；键包含 OS/架构、Node/ABI、lockfile 及工具版本。每个 Job 仍独立 npm ci，不共享可写 node_modules、工作树或测试数据库；冷缓存可正常完成，不能用缓存命中替代校验。
+- 缓存仅用于依赖下载或按版本/摘要固定的工具；键包含 OS/架构、Node/ABI、lockfile 及工具版本。依赖项目包的 Job 仍独立 npm ci，不共享可写 node_modules、工作树或测试数据库；冷缓存可正常完成，不能用缓存命中替代校验。
 - `build-release` 可以与质量 Job 并行生成 pending artifact，但该制品在全部门禁成功前不可信、不可部署。
 
 ## 3. 晋级唯一可信制品
 
 1. `publish-verified` 的 `needs` 必须覆盖本轮全部新执行的必要 Job，并逐项校验合法复用的原成功收据；普通全量无复用时为 13 个，实际依计划选集与分片数确定。累计必要门禁由新结果与有效复用共同满足，不要求旧成功 Job 在新 run 重跑，也不用假成功的空 Job 填满旧 DAG。
-2. 只有全部必要 Job 成功、选集完整且不适用理由经过校验后，下载 `build-release` 的 pending artifact、校验：
+2. 只有全部必要 Job 成功、逐文件无失败且选集与不适用理由通过校验后，才可晋级。新构建由云端下载并校验，复用已核验的同 SHA 构建时检查原收据且必须在本地实际验包。核对 `build-release` 的 pending artifact 时检查以下内容。
    - 流水线源 SHA、制品 `.video2-build-commit` 与 `TARGET_SHA` 完全一致；
    - `dist/app/index.html` 存在；
    - SHA-256 与构建 Job 上传的校验文件一致；
    - 制品不包含 `.env`、`data/`、`storage/`、SQLite、Git 凭据或 SSH 密钥。
 3. 将校验后的制品标记为 verified，收据绑定验证计划摘要、模式、基线/目标 SHA、run ID、选集与实跑/既有 skip 数、不适用范围、必要 Job 结果、工具链/输入摘要和制品 checksum。局部通过不能宣称全仓通过。
-4. 任一必要门禁失败时禁止发布。这里的同一验证版本要求 SHA、验证计划、manifest/lock、测试清单、命令、工具链及相关环境配置一致；仅 SHA 相同不够。同版本只恢复失败或未执行的 Job，保留成功 Job 与隔离的 pending artifact。先读取 [成功结果复用与局部恢复](references/result-reuse.md)：原 run 无法应用更细分片时，可在已验证的同 SHA 跨 run 校验支持下新建仅补验选集的 run；由晋级器显式汇合原成功收据和新结果，分别记录制品来源与验证 run。停止或超时的 Job 不计成功，不重启有效成功 Job，不清理整个制品根目录。
-5. 失败出现即报告具体文件/Job、已完成范围和恢复方向，不等待整轮结束才报告。先区分基础设施失败、代码失败与测试契约失败；共享故障按预检参考停止受影响运行。若全量多路分片已暴露系统性代码/契约阻断（例如启动 manifest 漂移），且本地通过复现与 `vitest related` 已能覆盖完整影响面，应立即取消剩余全量分片止损，避免白烧整轮算力；仅当剩余健康分片用于收集本地无法复现的额外环境证据时才保留至结束。代码或夹具修复返回第 1 节，集中完成聚焦验证后再形成下一正式候选；不得通过改弱断言、临时删改计划或放宽必要门禁晋级。
-6. 基础设施恢复遵循[分层超时与恢复预算](references/yunxiao-readiness.md#6-审计网络超时与恢复预算)：先核对终态与恢复实际使用的配置，再使用已授权、受支持的单 Job 恢复能力；不猜 PAT 重试路由。PAT 不支持或网页登录过期，不等于原 run 不可恢复。恢复只补失败和未执行阶段，不能把整轮矩阵当作网络/工具链探针。预算不足造成的超时先按耗时重划该分片；只有证据表明原预算足够的偶发基础设施故障，才考虑一次有界原 Job 重试，重复同源超时立即返回诊断。
-   - SHA 或配置改变时，先记录变更与失效证据范围，再做聚焦验证并重新确定计划；不得仅因新 SHA 就无条件重跑全矩阵。新候选需要正式全量时，先收敛修复再启动。
-   - 跨 SHA/run 复用只有在输入摘要校验和晋级收据机制已实现并验证时才允许；收据保留原 SHA/run、命令、工具链、输入摘要及复用理由，不能把旧结果改称新版本实跑。现有汇合只支持同 run/SHA 时，明确能力限制，不靠手工拼接绕过；新制品仍绑定新 SHA，构建/审计等检查按实际输入变化判断。
-   - 同版本只有在原 run 的受支持恢复路径确实不可用、必要配置无法应用，或必要证据/制品无法补回且当前晋级机制不能接纳补验时，才考虑整轮重跑；先说明阻塞证据、受影响 Job、为何不能局部恢复和额外时间/资源。不得因可选管理元数据缺失静默重启。
-7. 同一 SHA 的单个时序断言只在已有至少一次同命令成功证据、日志显示其余用例通过且失败与资源时序一致时，允许一次不改门禁的复核。复核仍失败就按代码失败处理；不得增加 sleep、放宽断言或使用 `continueOnFail`。
+4. 读取[逐文件补验规则](references/result-reuse.md)。失败时立即报告文件、Job、当前覆盖和初步原因。区分基础设施失败、代码失败与测试契约失败。保留健康 Job 收集证据。共享故障按[分层预算](references/yunxiao-readiness.md#6-审计网络超时与恢复预算)止损。实际补验前确认来源终态。
+5. 从有效通过收据中剔除输入变化的文件，将缺失、失败和受影响消费者去重。一次补验 Run 只调度剩余文件与未满足的必要门禁。禁止对原测试分片调用 retry，禁止只重试晋级来绕过测试失败。同一 SHA 的偶发时序问题仅在已有同输入成功证据且失败原因明确时，对受影响文件做一次有界复核。再次失败按代码问题处理。
+6. 同 SHA 同环境保留有效质量、构建和预检结果。新 SHA 保留质量与构建要求，逐项复核输入，不能只因提交变化重跑全部测试。核对 `FAILED_FILES`、原始 Packages、完整日志与来源身份，缺证先找回，不能把截断日志当作通过。
+7. 下载本轮逐文件收据后，执行 `node scripts/yunxiao/flow.mjs verify "$CANDIDATE_DIR"`。只有本地独立对账与云端晋级都成功才进入第 4 节。分别保留 `artifactOriginRun`、`artifactPlanDigest` 与本轮 `runId`、`planDigest`，按来源计划检查实际包。
 
 ## 4. 部署到 ECS
 
@@ -194,7 +198,7 @@ PID 在健康检查过程中变化、cwd 不匹配、内部请求失败或公网
 4. 更新仓库外部署记录。记录时间、完整 SHA、相对上版变化、并行门禁墙钟时间、部署与验收耗时、失败/重试、Release 清理清单与释放空间、本轮费用及核算证据、剩余风险。
 5. 检查 Video2 工作树，明确现有未提交修改不属于已冻结 SHA。
 6. 最终报告提供：
-   - 云效 run 链接、验证模式、基线/目标 SHA、选测依据、全部必要门禁结果及未执行范围；重新部署时注明原制品收据；
+   - 单 Run 链接、预检与正式任务的共同 Run ID、补验 Run 及逐文件失效依据（如有）、验证模式、基线/目标 SHA、选测依据、全部必要门禁结果及未执行范围；重新部署时注明原制品收据；
    - 完整 `TARGET_SHA` 与制品 checksum；
    - 两个 PM2 PID 及目标 cwd；
    - 内部与公网 HTTP 状态；

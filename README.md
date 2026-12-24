@@ -67,7 +67,7 @@ The installer adds the local preset, governance extension, and pre-delivery work
 
 使用 `$grok-collaboration` 监督 Grok CLI 或其他独立 coding agent：按完整成果派工，保留执行者的实现与自检能力，核对模型与会话后低干预跟进，交审后集中验收和反馈。该技能可独立使用，不自动启动下面的 Spec Kit 交付流程；Grok CLI、权限及续接细节按需读取技能内参考。
 
-Video2 直接发布使用 `$local-test-deploy`（本地测试部署）：固定 main 的 SHA，在本地完成完整门禁并生成同版制品，通过 Workbench 上线并核对实际 PID/cwd/current 与公网健康。默认 7 个独立测试分片同时运行、每片 2 worker（总计 14），核对实际进程采样和完整覆盖；禁止静默降并发，入口未支持时先报告阻塞。不重复触发云效或 Actions。用户明确需要云效通道时仍可选择 `$yunzhuan-deploy-aliyun`。
+Video2 按仓库 `AGENTS.md` 使用 `$yunzhuan-deploy-aliyun`，正常上线只启动一个 Run。仅在明确选择本地完整验证通道时使用 `$local-test-deploy`，不重复触发云效或 Actions。
 
 The initial recommended surface is explicit stage commands:
 
@@ -138,7 +138,7 @@ The entry `SKILL.md` files describe the workflow and route to relevant detail. L
 | `$sync-worktrees-primary` | Active-worktree inventory, clean-source consolidation into remote primary, commit-ancestry proof, documented service restart, and runtime-revision health evidence |
 | `$unify-brach` | Reconcile local and remote branches, detached and dirty worktrees, and stashes into main; commit by theme, verify the push, then delete accounted sources |
 | `$local-test-deploy`（本地测试部署） | Video2 本地全量测试、类型检查、构建与审计绑定固定 SHA；校验完整源码及前端制品后通过 Workbench 直接上线，核对实际 PID/cwd/current 与内外网健康，不重复云效测试 |
-| `$yunzhuan-deploy-aliyun` | PAT API 与 Workbench CLI 优先；按可信基线与改动影响选择局部测试或全量十三路（含十个普通测试分片），保留必要质量门禁、可信制品和运行身份核验；同版本只补失败 Job，同一可信制品重部署不重复测试 |
+| `$yunzhuan-deploy-aliyun` | Video2 云效单 Run 发布。预检、按影响选测、构建和晋级在同一 Run 完成，失败按文件补验，保留有效结果。通过 Workbench 部署并核对制品和运行身份。 |
 | `$product-to-delivery` | Lifecycle state detection, approval protocol, stage routing, recovery, and Sol/Terra authority boundaries |
 | `$create-product-prd` | Discovery normalization, repository and user evidence, product-state modeling, requirement metadata, independent review, and deterministic PRD validation |
 | `$assess-goal-scope` | Repository-based work packages, P50/P80/P90 sizing, split recommendation, timeout decision, dependency/conflict graph, and Goal boundary handoff |

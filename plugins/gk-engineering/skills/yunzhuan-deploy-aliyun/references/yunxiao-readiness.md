@@ -13,7 +13,7 @@
 
 ## 1. Codeup 与 Packages 权限
 
-在完整矩阵前先证明 clone 和制品读写能力。先使用现有权限做本轮探针，不先打开白名单页面：
+在同一 Run 的前置 Job 中证明 clone 和制品读写能力。优先使用已有权限，遵循以下约定。
 
 - Codeup IP 白名单的应用范围只选择“代码管理”和“制品仓库”，不要选择全部应用。
 - 已观察到的公共执行器出口 IP 为 `116.62.173.28` 和 `47.96.173.226`。它们是当前基线，不是永久承诺；新日志出现不同出口 IP 时，只在证据充分后追加该精确 IP。
@@ -53,23 +53,20 @@ command -v g++ >/dev/null
 ```
 
 - 在云效运行时配置中选择 `python38`，不要依赖镜像默认 Python 3.6。`npm_config_python` 只约束依赖编译，测试直接执行的 `python3` 仍须单独核验；后续 PATH 扩展保留该 Job 独占入口。`better-sqlite3` 的预构建包下载失败时会回退到 `node-gyp`。
-- 正式矩阵前，在同类执行器、相同锁文件和实际 PATH 下，先执行发布校验/打包工具的聚焦测试（当前包含 `src/tests/localReleasePreparation.test.ts`），保留成功与篡改拒绝断言。仅打印版本或设置环境变量不足以证明子进程兼容；已知失败按主技能第 1 节先聚焦修复。
+- 前置聚焦由同一 Run 的 python_focus_job 执行，使用与正式测试一致的实际工具链。涉及发布工具时在本地先验证相关完整文件和篡改拒绝路径，云端聚焦限于必要新执行文件中的代表性子集。不得为了预检重跑已保留的文件。
 - 只启用安装 Python 3.8 与最小编译工具所需的软件源；不要为了修一个 Job 无界扩充系统仓库。
-- 媒体 Job 使用 `@ffmpeg-installer/linux-x64@4.1.0` 与 `@ffprobe-installer/linux-x64@5.2.0`，安装到 Job 独占临时目录并导出实际二进制路径。不要依赖需要交互密码的 `sudo`。
+- 以目标提交的 `scripts/yunxiao/install.sh` 为准，校验 FFmpeg/FFprobe 固定摘要与实际入口。历史 `@ffmpeg-installer/linux-x64@4.1.0` 和 `@ffprobe-installer/linux-x64@5.2.0` 只用于识别旧日志，不能覆盖仓库工具链。
 - 原生依赖与媒体安装都设置短超时和有限重试；重试后仍是同一网络或镜像错误时停止受影响任务，按第6节继续有界诊断。
 
 ## 3. 流水线持久化检查
 
-优先通过区域 PAT API PUT pipelines/1441793 保存 name/content，再 GET 回读逐字核对实际 YAML；UI 登录失效不影响已授权 PAT 的使用。若使用 UI，校验并仅保存后同样回读 YAML，并核对：
+正常上线只启动一个 Run。提交前检查目标版本、精确 Codeup ref、Workbench 实际连接与传输收据、Flow 配置 ID、上一 Run 终态和无自动触发。不要先为探针、Python、媒体或审计创建独立 Run。
 
-1. 源分支是精确 `ci-target-<TARGET_SHA_SHORT>`。
-2. `TARGET_SHA` 是完整 40 位 SHA。
-3. 实际验证模式、计划摘要、选测清单与必要 Job 对应；独立验证 Job 位于同一 Stage，彼此没有串行 `needs`。全量默认十个普通分片加质量、媒体、构建，共 13 个独立门禁；局部模式仅按选集建立必要 Job。
-4. `publish-verified` 依赖本轮全部必要 Job，并实际校验计划、SHA、选集覆盖和不适用理由；默认全量依赖 13 个必要验证 Job，数量依冻结计划确定；合法复用按来源合同校验。不能用空成功 Job 填满旧 DAG。
-5. 无旧 VMDeploy 自动发布 Job。
-6. Node 22、`python38`、portable FFmpeg/FFprobe 和 run-scoped Packages 名称都已持久化。
-
-页面标题可能仍显示旧流水线名。以保存后的 YAML、运行实例源 SHA 和 Job 日志为准，不以标题缓存为准。
+1. 从 Video2 仓库根目录使用 `node scripts/yunxiao/flow.mjs check "$CANDIDATE_DIR"` 核对计划、目标代码树和生成的 YAML。不能手工拼接旧配置或使用旧双 Run 控制脚本。
+2. 在具备 PyYAML 的本地 Python 控制器中导入 `scripts/yunxiao/submit.py` 的 `submit`。传入已授权的区域 PAT 客户端 `call(method, path, data=None)`，该函数返回响应正文字符串。使用实测参数调用一次 `submit(candidate_dir, call, expected_config_id=config_id, previous_run=last_run_id, codeup_sha=remote_sha, workbench_ready=probe_ok)`。不把凭据或签名 URL 写进计划。下表是该客户端的接口说明，禁止在适配器之外重复 PUT 或 POST。
+3. 适配器核对 `release-request.yaml` 与 `request.json`、配置和上一轮状态，保存并回读 DAG，确认无触发器、无 VMDeploy。核对 `ci-target-<TARGET_SHA_SHORT>`、完整 `TARGET_SHA` 和验证计划摘要。预检与正式验证须位于同一 `verify_stage`，按[单 Run 依赖](parallel-gate.md)核对前置依赖与 `publish_verified_job.needs`。
+4. 触发前独占写入 `release-intent.json`，成功返回后记录 `release-run-id.txt`。若响应丢失或请求结果不明，保留目录、请求意图和回读配置。按计划摘要、源提交、配置 ID、时间和历史运行核实真实 Run，不重复 POST，不另建目录绕开保护。无法唯一确认时报告阻塞。
+5. 监测同一 Run 的探针、聚焦、审计与正式任务，保存实际执行证据。查看 `FAILED_FILES` 和晋级日志，按[逐文件补验](result-reuse.md)保存终态和完整收据。不能据流水线标题或采集 Job 的 SUCCESS 宣称测试通过。
 
 ## 4. 本地 OpenAPI 凭据
 
@@ -89,7 +86,7 @@ command -v g++ >/dev/null
 | 保存 / 回读配置 | `PUT /pipelines/1441793`，`GET /pipelines/1441793` | PUT body 为 `name`、`content`；GET 持久化 YAML 的完整 SHA、ref 和 DAG |
 | 触发运行 | `POST /pipelines/1441793/runs` | body 的 `params` 为一次 JSON 编码的字符串，含 `runningBranchs`、`envs.TARGET_SHA`、`comment` |
 | 读取精确运行 | `GET /pipelines/1441793/runs/<RUN_ID>` | run 源 commit、每个 Job 的 `params.TARGET_SHA` 与输出 `CI_COMMIT_SHA` 均匹配 |
-| 恢复单 Job | `PUT /pipelines/1441793/pipelineRuns/<RUN_ID>/jobs/<JOB_ID>/retry`，无请求体 | 仅在原预算足够的有界恢复中使用；回读新 Job ID、源/参数及其他成功 Job 未变 |
+| 恢复单 Job | `PUT /pipelines/1441793/pipelineRuns/<RUN_ID>/jobs/<JOB_ID>/retry`，无请求体 | 仅用于已确认范围吻合的非测试基础设施恢复，不得带动有效任务重跑。禁止重试原测试分片，禁止跳过失败文件直接重试晋级。 |
 | 停止准确 Job | `PUT /pipelines/1441793/pipelineRuns/<RUN_ID>/jobs/<JOB_ID>/stop`，无请求体 | 获授权停止后回读远端终态；不等同于停止本地观察器 |
 | 读取步骤 | `GET /pipelines/1441793/pipelineRuns/<RUN_ID>/jobs/<JOB_ID>/steps` | job、buildId、stepIndex 属于本次 run |
 | 取得完整日志 | `GET /pipelines/1441793/pipelineRuns/<RUN_ID>/jobs/<JOB_ID>/step/log/url?stepIndex=<N>&buildId=<BUILD_ID>` | 本地读取完整日志，不能以截断尾部代替审计、晋级证据 |
@@ -120,7 +117,7 @@ command -v g++ >/dev/null
 | tar 报告读取到自身或 checksum 漂移 | 制品构建 | 将输出放到源码树外的 run-scoped 临时目录后重跑 |
 | 浏览器显示上传成功但 ECS 终端找不到文件 | 传输假阳性 | 作废该结果并检查 Workbench CLI 远端 stat/checksum；不得自动换通道 |
 
-分别记录并行门禁墙钟时间、排队时间和整体部署墙钟时间。并行能缩短关键路径，但每个 Job 独立 `npm ci`，不会自动减少累计核分。
+分别记录并行门禁墙钟时间、排队时间和整体部署墙钟时间。并行能缩短关键路径，但依赖项目包的 Job 独立 `npm ci`，不会自动减少累计核分。
 
 
 ## 6. 审计网络超时与恢复预算
@@ -155,9 +152,9 @@ command -v g++ >/dev/null
 1. 原始错误不是根因。先比较失败 Job 与成功诊断的 npm配置、代理是否启用（不打印凭据）、DNS答案、实际连接IP、出口IP、缓存、请求规模和响应阶段。按证据每次只改变一个变量；小探针用来定位层级，最终用完整锁文件审计验证。
 2. 初始诊断批次最多3个不同假设、每个不超过5分钟，总计约20分钟；用户给定时间/成本预算时从其约束。记录“假设→改动→证据→结论”。达到预算后总结进展：有新直接证据且下一步低风险、成本有界时，可说明新增预算并继续；没有新证据、需要未授权网络资源或已达用户预算时才报告具体阻塞。不得重置计数伪装原样重试。
 3. 单次网络请求失败不自动取消所有独立测试。隔离审计出口故障时可保留健康 Job 继续；共享 clone/工具链等基础设施原因连续失败三次时，停止受影响的剩余矩阵并诊断公共故障。取消前说明哪些 Job 仍有有效产出及取消成本。停止矩阵不等于停止低成本诊断。
-4. 测试 Job 触及整体时间预算且仍持续完成文件时，先对比耗时和剩余负载；预计原预算不足就先说明并停止该受影响 Job、重划更细分片，不原配置整片重试。已结束/主动停止的旧尝试保留原状态；没有可信细粒度成功收据时，不能把截断日志中的通过行拼成发布证据。其他健康 Job 和成功结果保留。
-5. 原 run 单任务重试必须确认执行的配置：平台常重用旧 YAML。SHA、验证计划及摘要、锁文件、测试清单、命令、工具链和相关配置一致时，只恢复失败或未执行 Job，保留有效成功结果；优先用已授权、受支持的 API，不猜 PAT 重试路由，也不将 AK 签名接口当作 PAT。UI 仅在确有必要操作时使用；登录过期不证明原 run 不可恢复。命令或工具配置改变后先做最小预检，核对恢复是否实际使用新配置，并标明受影响证据；不得直接把整轮重跑作为配置探针。
-6. 失败 Job 恢复后，须由晋级器汇合计划中的全部必要 SUCCESS 并校验原 pending 制品；原 run 无法使用新分片配置时，按 [复用合同](result-reuse.md) 验证原成功收据并仅补验受影响选集。run被取消、制品丢失或SHA改变时，先判断证据与制品能否恢复及哪些输入改变，按主技能第 3 节选择恢复范围，不能无条件重跑全部。跨run/SHA复用须已有验证过的输入摘要与晋级收据支持；机制不支持时重新实跑必要选集，禁止手工拼全绿，不因缺少缓存而升级全量。代码修复集中通过聚焦回归后重新判断新候选的正式验证模式；确需整轮重跑时先报告无法局部恢复的证据及额外消耗。
+4. 测试任务接近预算时，先评估剩余进度、证据和停止成本。保留健康任务。取消、超时、未处理异常等导致无完整报告时，仅凭片段日志不能认定任何文件通过。按证据缺口重划必要文件。
+5. 原 Run 通常使用冻结配置，修改持久化 YAML 不会重写旧任务。仅当非测试基础设施任务的输入、参数、预算和受影响范围一致时考虑一次有界恢复，核对新任务 ID。不得用该接口重试原测试分片。
+6. 测试失败按[逐文件补验](result-reuse.md)处理。输入变化先分析失效范围，保留有效结果和原制品，非测试任务仅恢复未满足的必要门禁。验收前独立核对原始证据与晋级收据。
 
 参数语义参考：[npm config](https://docs.npmjs.com/cli/v11/using-npm/config/)、[npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)。当前安装版本及实际日志优先于历史成功记录。
 
@@ -165,11 +162,11 @@ command -v g++ >/dev/null
 
 - 优先读取平台已支持且已授权的资源 API。接口不存在或当前 PAT 无管理权限时，记录“当前额度未知”；既有记录注明日期，不能当作本轮已读取的配额。不为补齐“Flow → 资源用量”截图而要求登录。
 - 保持本轮计划的独立 Job 和完整汇合 DAG，让平台按现有额度排队；全量默认十个普通测试分片及质量、媒体、构建，局部模式只运行必要 Job。记录各 Job 的开始/结束时间、排队状态与实际重叠，只有实际重叠才证明本轮发生并发。观察到十个同时运行也不能推定组织的最大额度。
-- 必要的本轮 Codeup、Packages、完整审计和 Workbench 预检全部通过后可以启动矩阵。持续排队或明确额度/余额拒绝时再诊断；有界观察后仍无进展则报告具体阻塞，不自动开通按量计费、购买套餐或申请扩容。
+- Workbench 预检在提交前完成。云端 Codeup、Packages、审计和工具链前置任务成功后，同一 Run 依赖自动放行正式验证，不再创建 Run。排队或额度问题按实际状态诊断，不开通按量计费、购买套餐或申请扩容。
 - 门禁墙钟使用 Job 最早开始至最晚结束；累计 Job 分钟、CPU 核分和组织月累计用量分开报告。没有当前运行的 CPU 资源/计费数据时标记核分未知，不把月累计或累计 Job 分钟冒充本轮核分。
 
 ## 8. 准备成本与预检复用
 
-同一输入摘要、工具链/环境和访问配置下，恢复失败 Job 不重启已经有效的预检或成功门禁。预检成功不替代正式 quality 审计；新 SHA 的精确 clone/制品身份仍需核对。只针对变化或失败的权限、安装、网络和子进程入口补最小预检，不反复冷启动整套预检。
+同 SHA 同环境且预检完整成功时，补验复用前置结果。新 SHA 的预检仍在该候选唯一的 Run 内完成。预检不替代正式质量审计。
 
-缓存依赖下载和按摘要固定的 FFmpeg/FFprobe 等工具，键包含 OS、架构、Node/ABI、lockfile、工具版本；每个 Job 仍独立 npm ci。禁止共享可写 node_modules、测试数据库或受保护状态。缓存失效走相同的有界安装流程，不放宽校验。固定构建镜像是后续可选优化，未构建、验证和上线前不能宣称已生效；仅更新技能不授权发布镜像。
+缓存依赖下载和按摘要固定的 FFmpeg/FFprobe 等工具，键包含 OS、架构、Node/ABI、lockfile、工具版本；依赖项目包的 Job 仍独立 npm ci。禁止共享可写 node_modules、测试数据库或受保护状态。缓存失效走相同的有界安装流程，不放宽校验。固定构建镜像是后续可选优化，未构建、验证和上线前不能宣称已生效；仅更新技能不授权发布镜像。
